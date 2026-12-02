@@ -48,6 +48,6 @@
     "three": "0.187.0"
   },
   "overrides": {
-    "minimatch": "11.0.4"
+    "minimatch": "11.0.8"
   }
 }
