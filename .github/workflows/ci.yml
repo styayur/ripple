@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main, feat/ripple-graph-filter, feat/unified-graph-workspace-v0.2]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 permissions:
