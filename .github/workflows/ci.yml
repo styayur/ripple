@@ -14,6 +14,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # originally v4, v4.4.0
+      - name: Verify native auto-merge admission and HEAD races
+        run: python tests/test_native_automerge.py -v
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # originally v4, v4.4.0
         with:
           node-version: '22'
