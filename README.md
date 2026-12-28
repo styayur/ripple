@@ -108,3 +108,5 @@ private vault contents. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Ripple source is [MPL-2.0](LICENSE). Bundled libraries retain their original
 licenses and copyrights; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+For vulnerabilities, [report privately](SECURITY.md) and use a synthetic vault for examples.
