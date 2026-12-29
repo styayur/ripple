@@ -1,4 +1,34 @@
-# Performance · 0.4.0
+# Performance · 0.4.1
+
+## Which measurements can be compared
+
+The original [0.2 Core](evidence/core-v0.2.json) observation used Node 26.7.0. [0.2 rendering](evidence/render-v0.2.json) was a single Chromium software run on the mock host. That version had no standalone Web importer or document catalog. [0.3 documents](evidence/documents-v0.3.json), [Web](evidence/web-v0.3.json) and [rendering](evidence/render-v0.3.json) are individual observations. The [0.4.0 evidence ZIP](https://github.com/styayur/ripple/releases/download/0.4.0/continuity-evidence.zip) contains five rounds per available comparison. Its 50,000-document heap delta of 650.26 MiB and edit P95 of 1,754.39 ms came from the in-memory harness. P95 was the maximum of five. Retain those historical samples below and compute release deltas only from matching reruns.
+
+Use independent worktrees for the numeric tags `0.2.0`, `0.3.0`, `0.4.0` and the candidate. Use each lockfile and the same Node 22.24.0, Python 3.12.16 and Playwright 1.63.0 installation. In each checkout run `npm ci`, `npm run build` and `node scripts/browser-harness.mjs`. Install Chromium with the matching Playwright. The commands below assume sibling directories named after each version. Change the output parent for every rerun. Run the drivers from the candidate.
+
+```sh
+python scripts/consolidation.py ../0.2.0 reports/matrix/core --compare ../0.3.0 ../0.4.0 . --tasks core --rounds 10
+python scripts/consolidation.py ../0.3.0 reports/matrix/updates --compare ../0.4.0 . --tasks updates --edits 100 --structural 10
+python scripts/consolidation.py ../0.3.0 reports/matrix/legacy --compare ../0.4.0 . --tasks documents --rounds 100
+python scripts/consolidation.py . reports/matrix/mock --compare ../0.2.0 ../0.3.0 ../0.4.0 --tasks render --rounds 10
+python scripts/consolidation.py . reports/matrix/web --compare ../0.3.0 ../0.4.0 --tasks standalone --rounds 10
+node --import tsx scripts/archive-benchmark.mjs reports/matrix/archive.jsonl 3 ../0.3.0 ../0.4.0 .
+python scripts/assess.py reports/matrix reports/assessment.json
+```
+
+Measurements at 1,000, 10,000 and 50,000 remain separate. Each output includes raw JSON or JSONL, environment, execution logs and a completion marker. The drivers verify historical Core and document script hashes, distinct mode coverage and edge counts. The assessment script independently recomputes the main statistics. P95 and P99 use nearest rank, so small samples cannot estimate rare tail behavior. The paired bootstrap resamples whole rounds 5,000 times with seed 41. The intervals are descriptive and cover neither other machines nor long-term variation.
+
+- The historical document test starts a fresh process per round, includes all scales in order and keeps multiple catalogs alive. At 50,000 documents it checks 190,000 edges. The single edit includes the merge and catalog update. Heap delta is V8 heap usage after the workload less its initial reading, with no forced collection. It excludes external memory, browser processes, UI and GPU allocations.
+- The warm series retains an index for 100 edits, then verifies nodes, edges, documents and resolutions against a new full build. It separately records cold construction, parse alone, JSON encoding, analysis, layout seeds, cached and invalidated queries, unchanged input, moves, link changes and deletions. Full comparisons follow each structural series. Node GC notifications and memory fields are observational. Rename, link and delete each have ten samples. Each version runs its warm operations in one process per scale.
+- The Web fixture uses a stored ZIP, a new Chromium context at 1440×900 and unmodified app bytes. The legacy clock includes Playwright file selection. The in-page clock starts at file input change. Worker result receipt includes transfer and deserialization. Index completion in the worker precedes this upper bound. Persistence is the completion event of the source transaction. Search readiness requires a received result, a closed progress dialog and an enabled query. An exact title lookup then verifies the returned document. A first graph requires positive drawn nodes in Frontier. The harness also waits for the expected visible count, then verifies a grid pick and reloads a saved filter. These timings measure application events and CPU submission. They cannot establish display scan-out or GPU completion.
+- Web long tasks come from PerformanceObserver. Blocking time sums duration above 50 ms per recorded long task. JS heap readings are per realm. The Windows browser working set excludes other processes. Missing Worker or OS readings are unavailable, never zero. The separate archive test compares stored and Deflate entries with byte-identical inputs between versions and validates every recovered string. Its decode-only and parse-only clocks are independent passes. They cannot be subtracted from the app timings.
+- Mock rendering uses 1440×1000 and 100,000 edges at 50,000 nodes. Initialization includes mode selection and browser round trips. Frontier is already mounted after loading the graph. Web Frontier startup is included in the ZIP clock. Zoom callback intervals, Web pan wall time and CPU draw submission answer different questions. All browser performance measurements use Chromium SwiftShader. Hardware FPS and VRAM are OUT_OF_SCOPE.
+
+If a run stops between completed jobs, repeat the identical command with `--resume`. The driver checks environment and input hashes, preserves measured outputs and executes missing jobs only. A partial file or incomplete series requires investigation. Keep its original directory. When no long tasks are reported, their event count is zero and event quantiles are unavailable. Every import still has a blocking-time observation.
+
+See [validation](VALIDATION.md) for fault injection, exact semantic comparisons and the two-hour workload. [Architecture](ARCHITECTURE.md) describes the remaining linear passes and the [release history](../CHANGELOG.md) identifies shipped builds.
+
+## Historical performance · 0.4.0
 
 Measure numeric tags 0.2.0 and 0.3.0 in separate worktrees with their own lockfiles. Build each checkout with Node 22.24.0. The 0.2.0 renderer harness starts at 1,000 nodes. Later releases also include 32. All use 1,000, 10,000 and 50,000, with every mode measured. Browser automation includes command round trips and scheduling. Inspect the 0.3.0 originals below separately from the new repeated measurements.
 

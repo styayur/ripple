@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.1 — Consolidation
+
+- Share unchanged index partitions, graph edges, analysis and layout across ordinary document updates.
+- Transfer compact graph data and persist changed source batches in one transaction. Export a backup before the [database upgrade](docs/WORKSPACE.md).
+- Reuse projections, pick from presented coordinates and renew the 2D canvas when the host finishes loading a large graph.
+- Validate vector compatibility, keep the best matching chunks and ship a host-independent [Core archive](docs/INTEROP.md).
+- [Release notes / 发行说明](docs/releases/0.4.1.md) · [Performance](docs/PERFORMANCE.md) · [Validation](docs/VALIDATION.md)
+
 ## 0.4.0 — Continuity
 
 - Refresh read-only folders and preserve independent sources with v3 workspace backups and recovery.
