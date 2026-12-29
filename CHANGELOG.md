@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0 — Continuity
+
+- Refresh read-only folders and preserve independent sources with v3 workspace backups and recovery.
+- Invalidate affected links, retain unchanged analysis and transfer packed layout inputs. See [performance](docs/PERFORMANCE.md).
+- Search references, require terms, save queries and inspect optional inferred relationships.
+- Read TXT, HTML text and a bounded PDF subset. Exchange documents through JSON or CSV. See [versioned contracts](docs/INTEROP.md).
+- [Release notes / 发行说明](docs/releases/0.4.0.md) · [Validation](docs/VALIDATION.md)
+
 ## 0.3.0 — Emancipation
 
 - Launch the independent Web workbench and Chrome MV3 tab with local path search in the side panel.

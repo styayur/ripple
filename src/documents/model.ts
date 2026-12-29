@@ -1,7 +1,12 @@
 import type { Source } from './import';
 import type { parseMarkdown } from './markdown';
 import type { GraphSnapshot } from '../core/graph-model';
-export type Document = Source & Omit<ReturnType<typeof parseMarkdown>, 'pieces'>;
+export type Document = Source & {
+  fingerprint: string;
+  bytes: number;
+  mime: string;
+  body: string;
+} & Omit<ReturnType<typeof parseMarkdown>, 'pieces'>;
 export type Resolution = {
   id?: string;
   anchor?: string;
@@ -13,6 +18,8 @@ export interface Catalog {
   refs: Map<string, Resolution[]>;
   changed: number;
   duplicates: number;
+  affected: string[];
+  topologyChanged: boolean;
 }
 export const emptyCatalog = (): Catalog => ({
   docs: new Map(),
@@ -20,4 +27,6 @@ export const emptyCatalog = (): Catalog => ({
   refs: new Map(),
   changed: 0,
   duplicates: 0,
+  affected: [],
+  topologyChanged: true,
 });

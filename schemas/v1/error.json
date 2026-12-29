@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://styayur.github.io/ripple/schemas/v1/error.json",
+  "title": "Ripple error v1",
+  "type": "object",
+  "required": ["version", "code", "message"],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "message": {
+      "type": "string"
+    },
+    "code": {
+      "enum": [
+        "cancelled",
+        "quota",
+        "encrypted",
+        "limit",
+        "no_text",
+        "encoding",
+        "unsupported",
+        "invalid"
+      ]
+    }
+  },
+  "additionalProperties": true
+}

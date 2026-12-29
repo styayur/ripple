@@ -1,8 +1,9 @@
+import { adapters } from './adapters';
 export const limits = { files: 50_000, file: 2 * 1024 ** 2, total: 64 * 1024 ** 2, links: 500_000 };
 export type Source = { id: string; path: string; text: string };
 export type Input = { path: string; file: Blob };
 export type Progress = (done: number, total: number) => void;
-export const markdown = /\.(?:md|markdown|mdown)$/i;
+export const markdown = /\.(?:md|markdown|mdown|txt|html?|pdf)$/i;
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 export function safePath(raw: string) {
   const path = raw.normalize('NFC');
@@ -77,6 +78,8 @@ async function* archive(file: Blob) {
       u32(offset) !== 0x04034b50 ||
       u16(offset + 6) !== flags ||
       u16(offset + 8) !== method ||
+      (!(flags & 8) &&
+        (u32(offset + 14) !== crc || u32(offset + 18) !== size || u32(offset + 22) !== length)) ||
       u16(offset + 26) !== nameLength ||
       utf8.decode(bytes.subarray(offset + 30, offset + 30 + nameLength)) !== name
     )
@@ -119,11 +122,22 @@ export async function importFiles(inputs: Input[], progress: Progress = () => {}
     entries = 0,
     duplicates = 0;
   const files = new Map<string, string>();
-  function add(path: string, bytes: Uint8Array) {
+  async function add(path: string, bytes: Uint8Array) {
     expanded += bytes.length;
     if (++entries > limits.files || expanded > limits.total || bytes.length > limits.file)
       throw Error('Import limit');
-    const text = utf8.decode(bytes);
+    let text;
+    try {
+      const value = adapters.identify(path).extract(bytes);
+      text = typeof value === 'string' ? value : await value;
+    } catch (error) {
+      throw Error(path + ' · ' + String(error));
+    }
+    if (path.toLowerCase().endsWith('.pdf')) {
+      const length = encoder.encode(text).length;
+      expanded += Math.max(0, length - bytes.length);
+      if (length > limits.file || expanded > limits.total) throw Error('PDF text size limit');
+    }
     if (text.includes('\0')) throw Error('Binary document');
     if (files.has(path)) {
       if (files.get(path) !== text) throw Error('Conflicting files at ' + path);
@@ -139,17 +153,20 @@ export async function importFiles(inputs: Input[], progress: Progress = () => {}
     if (compressed > limits.total) throw Error('Import limit');
     if (markdown.test(path)) {
       if (input.file.size > limits.file) throw Error('Document exceeds 2 MiB');
-      add(path, new Uint8Array(await input.file.arrayBuffer()));
+      await add(path, new Uint8Array(await input.file.arrayBuffer()));
     } else if (/\.zip$/i.test(path)) {
-      for await (const item of archive(input.file)) add(item.path, item.bytes);
+      for await (const item of archive(input.file)) await add(item.path, item.bytes);
     }
   }
-  if (!files.size) throw Error('No Markdown documents');
+  if (!files.size) throw Error('No supported documents');
   return { files, duplicates };
 }
 
 const encoder = new TextEncoder();
-export function validateSources(items: Source[]) {
+export function validateSources(
+  items: Source[],
+  known?: ReadonlyMap<string, Source & { bytes: number }>,
+) {
   if (!Array.isArray(items) || items.length > limits.files) throw Error('File count limit');
   const ids = new Set(),
     paths = new Set();
@@ -167,9 +184,16 @@ export function validateSources(items: Source[]) {
       ids.has(id)
     )
       throw Error('Invalid or duplicate document');
-    const bytes = encoder.encode(text).length;
+    const old = known?.get(id);
+    const bytes = old?.text === text ? old.bytes : encoder.encode(text).length;
     if (bytes > limits.file || (total += bytes) > limits.total) throw Error('Document size limit');
     ids.add(id);
     paths.add(path);
   }
+}
+export function mergeFiles(previous: Source[], files: Map<string, string>) {
+  const map = new Map(previous.map((source) => [source.path, source]));
+  for (const [path, text] of files)
+    map.set(path, { path, text, id: map.get(path)?.id ?? 'd-' + crypto.randomUUID() });
+  return [...map.values()];
 }

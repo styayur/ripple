@@ -1,6 +1,6 @@
 # Chrome extension · 扩展安装
 
-1. Download [ripple-chrome-0.3.0.zip](https://github.com/styayur/ripple/releases/download/0.3.0/ripple-chrome-0.3.0.zip) and compare its SHA-256 with [the release checksums](https://github.com/styayur/ripple/releases/download/0.3.0/SHA256SUMS.txt).
+1. Download [ripple-chrome-0.4.0.zip](https://github.com/styayur/ripple/releases/download/0.4.0/ripple-chrome-0.4.0.zip) and compare its SHA-256 with [the release checksums](https://github.com/styayur/ripple/releases/download/0.4.0/SHA256SUMS.txt).
 2. Extract into a permanent directory. Open `chrome://extensions` in a Chromium browser supporting unpacked MV3 extensions and side panels (manifest minimum 114). Enable **Developer mode** and choose **Load unpacked**. Select the folder containing manifest.json.
 3. Pin Ripple and click the action to open its tab. Select Ripple in the browser side panel to search paths. The first 100 matches open in the full workbench. The registered panel uses the [sidePanel permission](https://developer.chrome.com/docs/extensions/reference/api/sidePanel). No host, browsing history, account or file URL permission is needed.
 4. For an update, back up workspaces, replace the contents of the same directory and reload. Moving the directory can change the extension ID. Uninstalling removes extension storage. Transfer to Web using [workspace JSON](WORKSPACE.md).

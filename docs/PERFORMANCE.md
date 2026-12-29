@@ -1,4 +1,10 @@
-# Performance · 0.3.0
+# Performance · 0.4.0
+
+Measure numeric tags 0.2.0 and 0.3.0 in separate worktrees with their own lockfiles. Build each checkout with Node 22.24.0. The 0.2.0 renderer harness starts at 1,000 nodes. Later releases also include 32. All use 1,000, 10,000 and 50,000, with every mode measured. Browser automation includes command round trips and scheduling. Inspect the 0.3.0 originals below separately from the new repeated measurements.
+
+Use npm run bench:render, npm run bench:documents and npm run bench:standalone. The latter two apply from 0.3.0. Save reports/render-benchmark.json, documents.json and standalone-benchmark.json after each run as KIND-VERSION-RUN.json, where KIND is render, documents or standalone. Run python scripts/performance.py FOLDER --candidate 0.4.0-rc after five complete rounds. It checks scale and counts, retains every observation and reports the median and nearest-rank P95. For five values P95 is the maximum. Timing samples at each size remain separate. Animation callback intervals are pooled by mode and size. The evidence archive also includes intermediate implementations and slow samples.
+
+## 0.3.0 historical record
 
 Windows x64, Node 22.24.0, Chromium 153.0.8010.12 headless with SwiftShader. Each row is one synthetic observation. CPU submission, event-to-result wall time and requestAnimationFrame intervals measure different things. Neither hardware GPU execution nor displayed FPS was measured. Heap figures exclude workers and GPU memory. No forced GC.
 

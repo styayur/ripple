@@ -3,7 +3,7 @@ import { parseDocument } from 'yaml';
 import { isRecord, strings } from '../core/types';
 import { normalizeText } from '../core/query-parser';
 export interface Reference {
-  format: 'wiki' | 'markdown';
+  format: 'markdown' | 'wiki' | 'html';
   target: string;
 }
 export type Piece = {

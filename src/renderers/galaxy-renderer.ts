@@ -184,20 +184,31 @@ export class GalaxyGraphRenderer implements GraphRenderer {
       this.revision = this.controller.snapshot.revision;
       this.visibleIdentity = this.controller.visible.ids;
       this.ids = [...this.controller.visible.ids];
-      const coordinates: number[] = [];
-      const colors: number[] = [];
+      const coordinates = new Float32Array(this.ids.length * 3),
+        colors = new Float32Array(coordinates.length);
+      const palette = new Map<string, Color>();
+      let i = 0;
       for (const id of this.ids) {
         const p = this.state.positions.get(id)!;
-        coordinates.push(p.x, p.y, p.z);
+        coordinates[i] = p.x;
+        coordinates[i + 1] = p.y;
+        coordinates[i + 2] = p.z;
         const custom = this.controller.colors.get(id);
-        const color = custom
-          ? new Color(custom)
-          : new Color().setHSL(
-              (hashId(this.controller.analysis.communities.get(id) ?? id) % 360) / 360,
-              0.5,
-              0.65,
-            );
-        colors.push(color.r, color.g, color.b);
+        const key =
+          custom ?? String(hashId(this.controller.analysis.communities.get(id) ?? id) % 360);
+        const color =
+          palette.get(key) ??
+          (custom
+            ? new Color(custom)
+            : new Color().setHSL(
+                (hashId(this.controller.analysis.communities.get(id) ?? id) % 360) / 360,
+                0.5,
+                0.65,
+              ));
+        palette.set(key, color);
+        colors[i++] = color.r;
+        colors[i++] = color.g;
+        colors[i++] = color.b;
       }
       const geometry = new BufferGeometry();
       geometry.setAttribute('position', new Float32BufferAttribute(coordinates, 3));

@@ -1,25 +1,25 @@
 # Ripple — Spatial Intelligence for Markdown
 
-Turn a folder of Markdown files into an interactive map. Follow a link, see why a note matches your search and read it alongside the graph. Your documents stay on your device.
+Ripple is a local-first knowledge browser. Turn a folder of documents into an interactive map. Follow a link, see why a note matches your search and read it alongside the graph. Your documents stay on your device.
 
-[Open Ripple](https://styayur.github.io/ripple/) · [简体中文](README.zh-CN.md) · [Download 0.3.0](https://github.com/styayur/ripple/releases/tag/0.3.0)
+[Open Ripple](https://styayur.github.io/ripple/) · [简体中文](README.zh-CN.md) · [Download 0.4.0](https://github.com/styayur/ripple/releases/tag/0.4.0)
 
 ![Ripple Web showing the Ocean atlas, a selected reef note, directed links and related documents](docs/screenshots/web-0.3.png)
 
 ## Start exploring
 
-1. Open the [workbench](https://styayur.github.io/ripple/) and choose **Explore sample**. To use your own collection, start a new workspace and drop a folder, Markdown files or a ZIP.
-2. Search for `tag:coast` in the sample. Raise **Relevance** to narrow the graph. Press Enter to locate a result. Inspect the score and choose **Read** for the text.
+1. Open the [workbench](https://styayur.github.io/ripple/) and choose **Explore sample**. To use your own collection, start a new workspace and drop documents or a ZIP. Use **Import → Local folders** to bind a read-only source.
+2. Search for `tag:coast` in the sample. Raise **Relevance** to narrow the graph. Try +tag:coast +title:"Tidal pools". Use **Saved searches** for favorites, broken links or duplicate names. Press Enter to locate a result. Inspect the score and choose **Read** for the text.
 3. Ctrl-click two documents and choose **Shortest path**. Drag a Frontier node to pin it. Switch modes without losing the selection.
 4. Open the workspace menu beside Ripple to rename, switch, back up or delete. The same browser profile restores your last workspace. **Ctrl K** opens commands.
 
 ## Install the Chrome extension
 
-Download [ripple-chrome-0.3.0.zip](https://github.com/styayur/ripple/releases/download/0.3.0/ripple-chrome-0.3.0.zip), extract it to a permanent folder and open `chrome://extensions`. Enable Developer mode, choose **Load unpacked** and select the folder containing `manifest.json`. The toolbar opens the full workbench. Search paths in the side panel. This is a manual distribution. [Installation and updates](docs/CHROME.md).
+Download [ripple-chrome-0.4.0.zip](https://github.com/styayur/ripple/releases/download/0.4.0/ripple-chrome-0.4.0.zip), extract it to a permanent folder and open `chrome://extensions`. Enable Developer mode, choose **Load unpacked** and select the folder containing `manifest.json`. The toolbar opens the full workbench. Search paths in the side panel. This is a manual distribution. [Installation and updates](docs/CHROME.md).
 
 ## Formats and views
 
-UTF-8 Markdown, YAML frontmatter, relative links, WikiLinks, heading anchors, tables and strikethrough are supported. Open **Graph settings** to index body text or exclude paths. [Format details](docs/MARKDOWN.md) · [Scoring](docs/SCORING.md)
+UTF-8 Markdown, TXT, inert HTML, basic PDF text layers, YAML frontmatter, relative links, WikiLinks, heading anchors, tables and strikethrough are supported. Open **Graph settings** to index body text or exclude paths. [Format details](docs/MARKDOWN.md) · [Scoring](docs/SCORING.md)
 
 | View     | Use it for                                                 |
 | -------- | ---------------------------------------------------------- |
@@ -30,9 +30,9 @@ UTF-8 Markdown, YAML frontmatter, relative links, WikiLinks, heading anchors, ta
 
 ## Local data and limits
 
-The workbench reads files you choose. It stores local copies and view state in IndexedDB. It never edits originals or sends document data to a server. No accounts, analytics or external models. The Web app caches its static files for offline use. The extension has separate storage. Transfer a workspace by exporting its JSON backup, which includes the full source text. Keep backups private. [Privacy and security](SECURITY.md).
+The workbench reads files you choose. It stores local copies and view state in IndexedDB. It never edits originals or sends document data to a server. No accounts, analytics or external models. The Web app caches its static files for offline use. The extension has separate storage. Transfer a workspace by exporting its JSON backup, which includes source text and extracted PDF text. Other apps on the same origin can access browser storage. Keep backups private. [Privacy and security](SECURITY.md).
 
-Up to 50,000 documents, 2 MiB each, 64 MiB combined. Reimport to update files. New paths create new identities. Attachments and live folder watching are unsupported. Large graphs limit labels and drawn links. Galaxy requires WebGL 2 and uses a deterministic 3D layout. Search ranks keywords. **Obsidian 0.3.0 real host compatibility is NOT TESTED**. [Compatibility guide](docs/OBSIDIAN.md)
+Up to 50,000 documents, 2 MiB each, 64 MiB combined. Refresh folders manually or opt into checks on focus. Reconnect if permission expires. A completed scan removes missing local copies. There is no OS watcher, OCR or support for encrypted and complex PDF encodings. Large graphs limit labels and drawn links. Galaxy requires WebGL 2 and uses a deterministic 3D layout. Search ranks keywords. Optional inferred connections show their evidence. The [Core API](docs/INTEROP.md) includes a local text matching provider without a trained model. **Obsidian 0.4.0 real host compatibility is NOT_TESTED**. [Compatibility guide](docs/OBSIDIAN.md)
 
 [User guide](docs/WEB.md) · [Architecture](docs/ARCHITECTURE.md) · [Performance](docs/PERFORMANCE.md) · [Validation](docs/VALIDATION.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Report vulnerabilities privately](SECURITY.md)
 

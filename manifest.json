@@ -1,7 +1,7 @@
 {
   "id": "ripple-graph-filter",
   "name": "Ripple Graph Workspace",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "minAppVersion": "1.14.5",
   "description": "Explore linked notes in a local graph workspace with shared relevance filtering and four views.",
   "author": "styayur",

@@ -1,8 +1,7 @@
 import { createSimulation } from './layout-engine';
-import type { LayoutInput } from './layout-engine';
 
 type Message =
-  | { type: 'start'; graph: LayoutInput }
+  | { type: 'start'; ids: string[]; coordinates: Float64Array; links: Uint32Array }
   | { type: 'pin'; id: string; x: number; y: number; pinned: boolean }
   | { type: 'stop' };
 const scope = globalThis as unknown as {
@@ -37,7 +36,19 @@ scope.onmessage = (event) => {
   }
   if (message.type === 'start') {
     stop();
-    simulation = createSimulation(message.graph);
+    const { ids, coordinates, links } = message;
+    simulation = createSimulation({
+      nodes: ids.map((id, i) => ({
+        id,
+        x: coordinates[i * 3]!,
+        y: coordinates[i * 3 + 1]!,
+        pinned: !!coordinates[i * 3 + 2],
+      })),
+      edges: Array.from({ length: links.length / 2 }, (_, i) => ({
+        source: ids[links[i * 2]!]!,
+        target: ids[links[i * 2 + 1]!]!,
+      })),
+    });
     step();
     return;
   }
@@ -49,6 +60,6 @@ scope.onmessage = (event) => {
     node.fy = message.pinned ? message.y : null;
     simulation.alpha(0.25);
     if (timer) clearTimeout(timer);
-    step();
+    timer = setTimeout(step, 12);
   }
 };

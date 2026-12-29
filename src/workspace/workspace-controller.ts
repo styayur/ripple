@@ -29,7 +29,12 @@ export class WorkspaceController {
   accepts(edge: GraphEdge) {
     return (
       (edge.weight ?? 1) >= this.minWeight &&
-      (this.relation === 'all' || edge.formats?.some((format) => format === this.relation))
+      (this.relation === 'all' ||
+        (edge.inference
+          ? edge.inference.type === this.relation
+          : edge.formats?.some((format) =>
+              this.relation === 'explicit' ? format !== 'wiki' : format === this.relation,
+            )))
     );
   }
   style(color: Coloring, weight: number, relation: string) {
@@ -63,20 +68,18 @@ export class WorkspaceController {
     this.compute();
     this.emit();
   }
+  private incident = new Map<string, GraphEdge[]>();
+  connections(id: string): readonly GraphEdge[] {
+    return this.incident.get(id) ?? [];
+  }
   trace(start: string, end: string): string[] {
     this.route.clear();
-    const links = new Map<string, string[]>();
-    for (const { source, target } of this.visible.edges) {
-      if (!links.has(source)) links.set(source, []);
-      if (!links.has(target)) links.set(target, []);
-      links.get(source)!.push(target);
-      links.get(target)!.push(source);
-    }
+
     const queue = [start],
       parents = new Map<string, string>([[start, '']]);
     for (let i = 0; i < queue.length && !parents.has(end); i++) {
       const id = queue[i]!;
-      for (const next of links.get(id) ?? [])
+      for (const next of this.connections(id).map((e) => (e.source === id ? e.target : e.source)))
         if (!parents.has(next)) {
           parents.set(next, id);
           queue.push(next);
@@ -103,6 +106,7 @@ export class WorkspaceController {
   );
   private readonly listeners = new Set<() => void>();
   private closed = false;
+  layoutRevision = 0;
   subscribe(callback: () => void): () => void {
     this.listeners.add(callback);
     return () => this.listeners.delete(callback);
@@ -115,8 +119,15 @@ export class WorkspaceController {
     if (this.closed) return;
     if (this.snapshot === snapshot) return;
     this.snapshot = snapshot;
-    this.engine = new FilterEngine(snapshot);
+    const stable = analysis && analysis === this.analysis;
     this.analysis = analysis ?? analyzeGraph(snapshot);
+    this.engine = new FilterEngine(snapshot, snapshot, this.analysis.adjacency);
+    if (stable) {
+      this.style(this.coloring, this.minWeight, this.relation);
+      return;
+    }
+
+    this.layoutRevision++;
     const ids = new Set(snapshot.nodes.map((node) => node.id));
     for (const id of this.selected) if (!ids.has(id)) this.selected.delete(id);
     for (const [mode, state] of this.views) {
@@ -141,6 +152,16 @@ export class WorkspaceController {
       scores: result.scores,
       emptyQuery: result.emptyQuery,
     };
+    this.incident.clear();
+    for (const edge of this.visible.edges)
+      for (const id of [edge.source, edge.target]) {
+        let row = this.incident.get(id);
+        if (!row) {
+          row = [];
+          this.incident.set(id, row);
+        }
+        row.push(edge);
+      }
   }
   setFilter(query: string, threshold: number): void {
     // Parse/score before committing state, so invalid input cannot partially apply.

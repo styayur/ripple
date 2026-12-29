@@ -194,10 +194,11 @@ test('workspace backup validates camera, query, selection and position', () => {
 });
 test('v1 migration allocates document identities and rejects unsupported or corrupt state', () => {
   const migrated = restore({ format: 'ripple', version: 1, name: 'old', files: notes });
-  assert.equal(migrated.version, 2);
+  assert.equal(migrated.version, 3);
   assert.notEqual(migrated.sources[0]!.id, notes[0]!.id);
   for (const bad of [
-    { version: 3 },
+    { version: 4 },
+    { version: 3, saved: undefined },
     { index: {} },
     { selected: ['missing'] },
     { cameras: { dense: { zoom: 0 } } },

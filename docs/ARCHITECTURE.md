@@ -1,12 +1,16 @@
 # Ripple · Spatial Intelligence for Markdown
 
-## Host boundaries in 0.3
+## Host boundaries in 0.4
 
 Web and Chrome use the same workbench in `src/standalone`. The Web host registers a static offline cache. Chrome packages a toolbar worker and side panel with no content scripts. The Obsidian entry point, VaultIndex and ItemView adapt official metadata and lifecycle events. Shared TypeScript compiles without SDK declarations. The browser build rejects host modules and unreviewed runtime dependencies. The retired preview UI, controls, metadata reader and styles had no live entry point. Detection adapters, state manager and the preview coordinate function still have contract tests and stay outside the bundles.
 
-The file picker or drop handler supplies user-selected blobs. A dedicated worker enforces [input limits](MARKDOWN.md), parses changed documents, resolves links against the collection and computes graph analysis. An identical import short-circuits. A changed target may affect other files, so link resolution and topology refresh across the collection. The worker stages its result before a single IndexedDB transaction. Cancelling terminates the worker. [Portable state](WORKSPACE.md) stores raw sources independently of derived graphs and caches.
+The file picker or drop handler supplies user-selected blobs. A dedicated worker enforces [input limits](MARKDOWN.md), parses changed documents, resolves links against the collection and computes graph analysis. An identical import short-circuits. Parsed documents include an exact text check and a non-security fingerprint. Path, title, alias and stem buckets track name lookups, including failed and ambiguous ones. An incoming index tracks resolved endpoints. A staged change removes old keys before inserting new ones. Only changed rows and their dependents resolve again on a warm catalog. Content budgets are applied in source order. Full validation, flattening the public arrays and persistence remain linear.
 
-Each opaque document ID identifies one graph node. Its path and title are independent. The catalog keeps ordered references, headings and diagnostics. Relation IDs identify ordered endpoints. Future section nodes can refer to the parent ID and heading separately. Browser snapshot revisions are local to one controller lifetime. The controller commits only after successful staging. The Obsidian adapter retains the incremental GraphIndex.
+The browser retains one indexing worker for the active collection from 1,000 sources onward. For a small edit with unchanged topology it can return changed rows and reuse analysis and layout. Cold workers rebuild reverse tables from cached documents. Smaller collections release the worker after each job. A failed commit discards the staged worker. Changing membership, paths, edge data, order or inferred relationships invalidates global analysis. PageRank retains twelve passes over the same neighbors in sorted order using contiguous numeric arrays. A new query or structural change recomputes graph proximity. Immutable nodes retain the last lexical matches. Selection and breadth-first paths use incident lists for current visibility.
+
+[Adapters and interchange](INTEROP.md) separate literal document references from optional explanations. Inference is opt-in for the Web and extension hosts. The standalone vector API is separate from UI scoring. The worker stages its result before a single IndexedDB transaction. Cancelling terminates the worker. [Portable state](WORKSPACE.md) stores raw sources independently of derived graphs and caches.
+
+Each opaque document ID identifies one graph node. Its path and title are independent. The catalog keeps ordered references, headings and diagnostics. Relation IDs identify ordered endpoints. Future section nodes can refer to the parent ID and heading separately. Browser snapshot revisions are local to one controller lifetime. The controller commits only after successful staging. The Obsidian adapter retains the incremental GraphIndex. Layout jobs transfer coordinates and indexed endpoints as typed arrays. Large 2D overviews rasterize all in-view points at pixel resolution. More detailed views use vector shapes.
 
 All hosts share scoring, adjacency, layouts and renderer registry. The shortest path uses only visible links and respects syntax and minimum weight. Canvas picking searches nearby projected cells. Labels avoid occupied boxes. Large Canvas batches request a CPU-friendly backing store following [software rendering measurements](PERFORMANCE.md). Web and Chrome supply a same-origin layout worker. The Obsidian bundle retains a self-contained worker. Mode changes cancel pending frames and release workers, controls, GPU objects, textures and listeners.
 
@@ -70,7 +74,7 @@ pin/unpin, pan, zoom and fit. A worker creation/error leaves navigation and the
 existing layout available, with an explicit notice. A mode switch terminates
 the worker and revokes its object URL.
 
-Dense uses a deterministic grid, batches point paths, culls offscreen nodes,
+Dense uses a deterministic grid, groups point colors, culls offscreen nodes,
 hides edges below 0.3× and caps drawn links at 30,000. It draws at most 120
 labels. This is a pragmatic Canvas mode, not Pixi.js or a claim of equivalent
 upstream rendering throughput.

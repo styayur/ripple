@@ -20,7 +20,7 @@ class Silent(SimpleHTTPRequestHandler):
 
 with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     folder=Path(tmp)
-    with zipfile.ZipFile(root/"dist/ripple-web-0.3.0.zip") as archive:
+    with zipfile.ZipFile(root/"dist/ripple-web-0.4.0.zip") as archive:
         archive.extractall(folder/"app")
     server=ThreadingHTTPServer(("127.0.0.1",0),functools.partial(Silent,directory=str(folder/"app")))
     threading.Thread(target=server.serve_forever,daemon=True).start()
