@@ -1,6 +1,6 @@
 # Contributing
 
-Web and Chrome share one index, controller and renderer registry. Keep eligibility in the controller. Test with synthetic Markdown and preserve the original Obsidian identity, commands and workspace state. Keep host code outside the browser build. For 0.4 use the SDK mock and contract tests. Real Obsidian is NOT TESTED and outside this release gate.
+Web and Chrome share one index, controller and renderer registry. Keep eligibility in the controller. Test with synthetic Markdown and preserve the original Obsidian identity, commands and workspace state. Keep host code outside the browser build. For 0.4.1 use the SDK mock and contract tests. The desktop client is OUT_OF_SCOPE. See the [Core API](docs/INTEROP.md) and [architecture](docs/ARCHITECTURE.md) before changing public exports or workspace storage.
 
 The retained external-adapter guidance below applies to future adapter work,
 not a requirement to install any target plugin for the 0.2 modes.

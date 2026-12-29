@@ -31,6 +31,10 @@ synthetic vault, with 13 host checks, 64 unit tests and 12 browser fixture check
 The acceptance record and lockfile hash are in `docs/evidence/obsidian-v0.2.json`.
 Historical acceptance is retained separately. No existing user vault was opened.
 
+## 0.4.1 review
+
+The lockfile delta from 0.4.0 changes only the project version. The Core archive bundles the existing Markdown and YAML parser stack with notices, license texts and v1 schemas. The release checks exercise the isolated consumer, validate archive membership, and audit both installed and locked platform packages. The schema validator remains external. ZIP path, count, size, CRC and decoder checks still run before publication of a new catalog. Corrupt-backup recovery validates the complete source set and drops all handles, settings and unknown fields. Explicit confirmation creates a separate workspace. See [storage migration](WORKSPACE.md) and [validation](VALIDATION.md).
+
 ## 0.4.0 review
 
 The runtime and development package lists and all locked dependency versions remain unchanged. TXT, HTML and bounded PDF extraction use original TypeScript under MPL-2.0 and browser primitives. No PDF runtime, OCR, network loader or executable document actions are present. The parser budgets and unsupported inputs are listed in [formats](MARKDOWN.md). Extraction runs off the UI thread. Use source-built package sizes from the release manifest for the payload comparison. Browser release checks validate the schema assets and retain the existing input allowlist and notices. CI uses pinned Node 24 action revisions while testing the application on Node 22. An isolated validation command uses jsonschema 4.25.1 outside the shipped runtime.
