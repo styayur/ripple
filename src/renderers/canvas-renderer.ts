@@ -1,11 +1,12 @@
 import type { GraphRenderer, RendererEvents } from './renderer-interface';
 import type { WorkspaceController } from '../workspace/workspace-controller';
-import type { Position, ViewMode, ViewState } from '../core/graph-model';
+import type { Position, ViewMode, ViewState, VisibleGraph } from '../core/graph-model';
 import { camera2D } from '../core/graph-model';
 import { convexHull, hashId } from '../core/graph-algorithms';
 import workerSource from './layout.worker.ts?worker';
 
 import { Overview } from './overview';
+type ScreenPoint = { id: string; position: Position; x: number; y: number; radius: number };
 type CanvasMode = Exclude<ViewMode, 'galaxy'>;
 export class CanvasGraphRenderer implements GraphRenderer {
   private canvas!: HTMLCanvasElement;
@@ -20,13 +21,21 @@ export class CanvasGraphRenderer implements GraphRenderer {
   private frame = 0;
   private autoFit = false;
   private hover: string | undefined;
-  private projected = new Map<string, { x: number; y: number }>();
+  private projected = new Map<string, ScreenPoint>();
+  private points: ScreenPoint[] = [];
+  private onScreen: ScreenPoint[] = [];
+  private projectionRevision = -1;
+  private cellsDirty = true;
   private visibility: ReadonlySet<string> | undefined;
   private readonly palette = new Map<string, string>();
   private sample: CanvasRenderingContext2D | undefined;
   private overview: Overview | undefined;
   private ink = new Map<string, number>();
-  private cells = new Map<number, string[]>();
+  private cells = new Map<number, Pick<ScreenPoint, 'id' | 'x' | 'y'>[]>();
+  private gridFrame:
+    { ids: ReadonlySet<string>; xy: Float64Array; positions: Position[] } | undefined;
+  private linkedEdges: VisibleGraph['edges'] | undefined;
+  private endpoints: (ScreenPoint | undefined)[] = [];
   private readonly obstacles: DOMRect[] = [];
   private disposed = false;
   private pointer:
@@ -206,20 +215,22 @@ export class CanvasGraphRenderer implements GraphRenderer {
     this.canvas.dataset.visibleCount = String(this.controller.visible.ids.size);
     if (
       this.mode === 'cluster' &&
-      (this.hullRevision !== this.controller.snapshot.revision ||
+      (this.hullRevision !== this.controller.layoutRevision ||
         this.hullVisibility !== this.controller.visible.ids)
     ) {
-      this.hullRevision = this.controller.snapshot.revision;
+      this.hullRevision = this.controller.layoutRevision;
       this.hullVisibility = this.controller.visible.ids;
-      this.hulls = [...this.controller.analysis.groups].slice(0, 200).map(([key, ids]) => ({
-        key,
-        points: convexHull(
-          ids.flatMap((id) => {
-            const position = this.state.positions.get(id);
-            return position && this.controller.visible.ids.has(id) ? [position] : [];
-          }),
-        ),
-      }));
+      this.hulls = [];
+      for (const [key, ids] of this.controller.analysis.groups) {
+        if (this.hulls.length === 200) break;
+        const members: Position[] = [];
+        for (const id of ids) {
+          if (!this.controller.visible.ids.has(id)) continue;
+          const position = this.state.positions.get(id);
+          if (position) members.push(position);
+        }
+        this.hulls.push({ key, points: convexHull(members) });
+      }
     }
     if (this.controller.snapshot.nodes.length && !this.state.initialized) {
       this.state.initialized = true;
@@ -301,25 +312,43 @@ export class CanvasGraphRenderer implements GraphRenderer {
     };
   }
   private hit(x: number, y: number): string | undefined {
+    // Camera changes during a drag never query the picker. Rebuild once per
+    // presented projection, only if a pointer actually needs it.
+    if (this.cellsDirty) {
+      this.cells.clear();
+      const insert = (p: Pick<ScreenPoint, 'id' | 'x' | 'y'>) => {
+        const cell = Math.floor(p.x / 24) + 65536 * Math.floor(p.y / 24);
+        const bucket = this.cells.get(cell);
+        if (bucket) bucket.push(p);
+        else this.cells.set(cell, [p]);
+      };
+      if (this.gridFrame) {
+        const { ids, xy } = this.gridFrame;
+        let i = 0;
+        for (const id of ids) {
+          const x = xy[i++]!,
+            y = xy[i++]!;
+          if (!Number.isNaN(x)) insert({ id, x, y });
+        }
+      } else for (const p of this.onScreen) insert(p);
+      this.cellsDirty = false;
+    }
     let found: string | undefined;
     let distance = 144;
-    const nearby: string[] = [];
     const center = Math.floor(x / 24) + 65536 * Math.floor(y / 24);
     for (let row = -1; row <= 1; row++)
       for (let col = -1; col <= 1; col++) {
         const bucket = this.cells.get(center + row * 65536 + col);
-        if (bucket) for (const id of bucket) nearby.push(id);
+        if (!bucket) continue;
+        for (const p of bucket) {
+          // Use the presented projection, even if the next layout tick has arrived.
+          const d = (p.x - x) ** 2 + (p.y - y) ** 2;
+          if (d < distance) {
+            found = p.id;
+            distance = d;
+          }
+        }
       }
-    for (const id of nearby) {
-      const point = this.state.positions.get(id);
-      if (!point) continue;
-      const screen = this.project(point);
-      const d = (screen.x - x) ** 2 + (screen.y - y) ** 2;
-      if (d < distance) {
-        found = id;
-        distance = d;
-      }
-    }
     return found;
   }
   private drawSoon(): void {
@@ -337,29 +366,115 @@ export class CanvasGraphRenderer implements GraphRenderer {
     ctx.fillRect(0, 0, this.width, this.height);
     const visible = this.controller.visible;
     const camera = this.state.camera;
-    const projected = this.projected;
-    if (this.visibility !== visible.ids) {
-      projected.clear();
-      this.visibility = visible.ids;
-    }
-    this.cells.clear();
-    for (const id of visible.ids) {
-      const point = this.state.positions.get(id);
-      if (point) {
-        let screen = projected.get(id);
-        if (!screen) {
-          screen = { x: 0, y: 0 };
-          projected.set(id, screen);
-        }
-        screen.x = (point.x - camera.x) * camera.zoom + this.width / 2;
-        screen.y = (point.y - camera.y) * camera.zoom + this.height / 2;
-        if (this.inViewport(screen)) {
-          const cell = Math.floor(screen.x / 24) + 65536 * Math.floor(screen.y / 24);
-          const bucket = this.cells.get(cell);
-          if (bucket) bucket.push(id);
-          else this.cells.set(cell, [id]);
-        }
+    let overview: Overview | undefined;
+    if (
+      visible.ids.size >= 10000 &&
+      camera.zoom < 0.5 &&
+      this.canvas.width * this.canvas.height <= 4000000 &&
+      this.canvas.width &&
+      this.canvas.height
+    ) {
+      if (!this.sample) {
+        const swatch = this.canvas.ownerDocument.createElement('canvas');
+        swatch.width = swatch.height = 1;
+        this.sample = swatch.getContext('2d', { willReadFrequently: true }) ?? undefined;
       }
+      if (this.sample) {
+        if (!this.overview?.reset()) this.overview = new Overview(ctx, this.ink, this.sample);
+        overview = this.overview;
+      }
+    }
+    if (
+      overview &&
+      this.mode === 'dense' &&
+      camera.zoom < 0.3 &&
+      !this.controller.colors.size &&
+      !this.hover &&
+      !this.controller.selected.size &&
+      !this.controller.route.size
+    ) {
+      if (
+        this.gridFrame?.ids !== visible.ids ||
+        this.projectionRevision !== this.controller.layoutRevision
+      ) {
+        this.projectionRevision = this.controller.layoutRevision;
+        this.linkedEdges = undefined;
+        this.endpoints.length = 0;
+        this.projected.clear();
+        this.points.length = this.onScreen.length = 0;
+        this.visibility = undefined;
+        this.cells.clear();
+        const positions: Position[] = [];
+        for (const id of visible.ids) positions.push(this.state.positions.get(id)!);
+        this.gridFrame = {
+          ids: visible.ids,
+          xy: new Float64Array(2 * visible.ids.size),
+          positions,
+        };
+      }
+      const { xy, positions } = this.gridFrame;
+      let i = 0;
+      for (const pos of positions) {
+        const x = (pos.x - camera.x) * camera.zoom + this.width / 2;
+        const y = (pos.y - camera.y) * camera.zoom + this.height / 2;
+        xy[i++] = this.inside(x, y) ? x : NaN;
+        xy[i++] = y;
+      }
+      this.cellsDirty = true;
+      const count = overview.squares(xy, this.accent);
+      overview.finish();
+      this.recordDraw(started, count, 0);
+      return;
+    }
+    this.gridFrame = undefined;
+    const projected = this.projected;
+    if (
+      this.visibility !== visible.ids ||
+      this.projectionRevision !== this.controller.layoutRevision
+    ) {
+      this.projectionRevision = this.controller.layoutRevision;
+      projected.clear();
+      this.linkedEdges = undefined;
+      this.cells.clear();
+      this.points.length = 0;
+      this.visibility = visible.ids;
+      for (const id of visible.ids) {
+        const position = this.state.positions.get(id);
+        if (!position) continue;
+        const radius =
+          this.mode === 'dense'
+            ? 2
+            : Math.max(
+                3,
+                Math.min(
+                  10,
+                  (visible.ids.size < 100 ? 4 : 3) +
+                    Math.log1p(this.controller.analysis.adjacency.get(id)?.size ?? 0) * 1.55,
+                ),
+              );
+        const p = { id, position, x: 0, y: 0, radius };
+        this.points.push(p);
+      }
+    }
+    // At overview scale Dense paints every visible point with no edges or labels.
+    // Build the ID lookup on the first frame that needs one, including a pick.
+    if (
+      !projected.size &&
+      (this.mode !== 'dense' ||
+        camera.zoom >= 0.3 ||
+        visible.ids.size < 80 ||
+        this.hover ||
+        this.controller.selected.size ||
+        this.controller.route.size)
+    ) {
+      for (const p of this.points) projected.set(p.id, p);
+    }
+    this.cellsDirty = true;
+    this.onScreen.length = 0;
+    for (const p of this.points) {
+      p.x = (p.position.x - camera.x) * camera.zoom + this.width / 2;
+      p.y = (p.position.y - camera.y) * camera.zoom + this.height / 2;
+      if (this.inViewport(p)) this.onScreen.push(p);
     }
     const colors = this.controller.colors;
     const selected = this.controller.selected;
@@ -373,10 +488,25 @@ export class CanvasGraphRenderer implements GraphRenderer {
     ctx.lineWidth = visible.ids.size < 100 ? 1 : 0.7;
     ctx.strokeStyle = this.edge;
     ctx.beginPath();
-    for (const edge of visible.edges) {
-      if (edgeCount >= edgeLimit) break;
-      const a = projected.get(edge.source),
+    // Keep a bounded prefix of endpoint references across pans and physics
+    // ticks. Their screen coordinates are updated before every stroke.
+    if (this.linkedEdges !== visible.edges) {
+      this.linkedEdges = visible.edges;
+      this.endpoints.length = 0;
+    }
+    const endpoints = this.endpoints;
+    for (let i = 0; i < visible.edges.length && edgeCount < edgeLimit; i++) {
+      const j = i * 2;
+      let a: ScreenPoint | undefined, b: ScreenPoint | undefined;
+      if (j < endpoints.length) {
+        a = endpoints[j];
+        b = endpoints[j + 1];
+      } else {
+        const edge = visible.edges[i]!;
+        a = projected.get(edge.source);
         b = projected.get(edge.target);
+        if (i < edgeLimit) endpoints.push(a, b);
+      }
       if (!a || !b) continue;
       if (
         (a.x < 0 && b.x < 0) ||
@@ -463,29 +593,11 @@ export class CanvasGraphRenderer implements GraphRenderer {
     }
     ctx.globalAlpha = 1;
     let drawn = 0;
-    let overview: Overview | undefined;
-    if (
-      visible.ids.size >= 10000 &&
-      camera.zoom < 0.5 &&
-      this.canvas.width * this.canvas.height <= 4000000 &&
-      this.canvas.width &&
-      this.canvas.height
-    ) {
-      if (!this.sample) {
-        const swatch = this.canvas.ownerDocument.createElement('canvas');
-        swatch.width = swatch.height = 1;
-        this.sample = swatch.getContext('2d', { willReadFrequently: true }) ?? undefined;
-      }
-      if (this.sample) {
-        if (!this.overview?.reset()) this.overview = new Overview(ctx, this.ink, this.sample);
-        overview = this.overview;
-      }
-    }
     const pins: { x: number; y: number; radius: number }[] = [];
     if (this.mode === 'dense') {
       let previous = '';
-      for (const [id, point] of projected) {
-        if (!this.inViewport(point)) continue;
+      for (const point of this.onScreen) {
+        const id = point.id;
         const color = colors.get(id) ?? this.accent;
         if (overview) {
           overview.paint(point.x, point.y, 2, color, true);
@@ -500,24 +612,17 @@ export class CanvasGraphRenderer implements GraphRenderer {
         drawn++;
       }
     } else {
-      for (const [id, point] of projected) {
-        if (!this.inViewport(point)) continue;
+      for (const point of this.onScreen) {
+        const id = point.id;
         const style =
           colors.get(id) ??
           (this.mode === 'cluster'
             ? this.groupColor(this.controller.analysis.communities.get(id) ?? id)
             : this.accent);
-        const radius = Math.max(
-          3,
-          Math.min(
-            10,
-            (visible.ids.size < 100 ? 4 : 3) +
-              Math.log1p(this.controller.analysis.adjacency.get(id)?.size ?? 0) * 1.55,
-          ),
-        );
+        const radius = point.radius;
         if (overview) {
           overview.paint(point.x, point.y, radius, style, false);
-          if (this.state.positions.get(id)?.pinned) pins.push({ ...point, radius });
+          if (point.position.pinned) pins.push(point);
           drawn++;
           continue;
         }
@@ -530,7 +635,7 @@ export class CanvasGraphRenderer implements GraphRenderer {
           ctx.lineWidth = 1.5;
           ctx.stroke();
         }
-        if (this.state.positions.get(id)?.pinned) {
+        if (point.position.pinned) {
           ctx.strokeStyle = this.text;
           ctx.beginPath();
           ctx.arc(point.x, point.y, radius + 3, 0, Math.PI * 2);
@@ -615,14 +720,19 @@ export class CanvasGraphRenderer implements GraphRenderer {
           labels++;
         }
     }
+    this.recordDraw(started, drawn, edgeCount);
+  }
+  private recordDraw(started: number, drawn: number, edgeCount: number) {
     this.canvas.dataset.drawMs = (performance.now() - started).toFixed(2);
+    this.canvas.dataset.firstDrawMs ??= this.canvas.dataset.drawMs;
     this.canvas.dataset.drawnNodes = String(drawn);
     this.canvas.dataset.drawnEdges = String(edgeCount);
   }
   private inViewport(point: { x: number; y: number }): boolean {
-    return (
-      point.x >= -15 && point.x <= this.width + 15 && point.y >= -15 && point.y <= this.height + 15
-    );
+    return this.inside(point.x, point.y);
+  }
+  private inside(x: number, y: number) {
+    return x >= -15 && x <= this.width + 15 && y >= -15 && y <= this.height + 15;
   }
   private groupColor(id: string): string {
     let value = this.palette.get(id);
@@ -668,15 +778,25 @@ export class CanvasGraphRenderer implements GraphRenderer {
       minY = Infinity,
       maxX = -Infinity,
       maxY = -Infinity;
-    for (const id of this.controller.visible.ids) {
-      const p = this.state.positions.get(id);
-      if (p) {
+    const ids = this.controller.visible.ids;
+    const positions = this.state.positions;
+    if (ids.size === positions.size) {
+      for (const p of positions.values()) {
         minX = Math.min(minX, p.x);
         minY = Math.min(minY, p.y);
         maxX = Math.max(maxX, p.x);
         maxY = Math.max(maxY, p.y);
       }
-    }
+    } else
+      for (const id of ids) {
+        const p = positions.get(id);
+        if (p) {
+          minX = Math.min(minX, p.x);
+          minY = Math.min(minY, p.y);
+          maxX = Math.max(maxX, p.x);
+          maxY = Math.max(maxY, p.y);
+        }
+      }
     if (!Number.isFinite(minX)) {
       this.state.camera = camera2D();
       this.drawSoon();
@@ -723,6 +843,11 @@ export class CanvasGraphRenderer implements GraphRenderer {
     if (this.frame) cancelAnimationFrame(this.frame);
     for (const cleanup of this.cleanup) cleanup();
     this.projected.clear();
+    this.points.length = this.onScreen.length = 0;
+    this.linkedEdges = undefined;
+    this.endpoints.length = 0;
+    this.visibility = this.hullVisibility = undefined;
+    this.gridFrame = undefined;
     this.cells.clear();
     this.palette.clear();
     this.ink.clear();

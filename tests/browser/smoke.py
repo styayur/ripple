@@ -112,6 +112,68 @@ with sync_playwright() as p:
     checks.append('View remount, empty Vault and plugin disposal release events/canvas resources')
     assert not errors, errors
     page.close()
+    growth = browser.new_page(viewport={"width": 1440, "height": 1000})
+    growth.on("pageerror", lambda error: errors.append(str(error)))
+    growth.goto((output / "index.html").as_uri())
+    growth.wait_for_load_state("networkidle")
+    growth.get_by_role("combobox", name="Graph mode").select_option("dense")
+    for count in (999, 1000, 1001, 500, 1100):
+        growth.evaluate("n=>rippleFixture.loadSynthetic(n)", count)
+        expect(growth.locator("[role=status]")).to_contain_text(f"{count} / {count}")
+        growth.locator(f'canvas[data-mode=dense][data-visible-count="{count}"][data-draw-ms]').wait_for()
+        if count == 999:
+            growth.evaluate("""()=>{
+                const c = rippleFixture.controller, id = c.snapshot.nodes[0].id;
+                c.select(id);
+                window.selectionBeforeGrowth = {id, point:c.views.get('dense').positions.get(id)};
+            }""")
+        assert growth.evaluate("""expected=>{
+            const c = rippleFixture.controller, {id,point} = window.selectionBeforeGrowth;
+            const surface = document.querySelector('canvas');
+            return c.selected.size === 1 && c.selected.has(id) &&
+              c.views.get('dense').positions.get(id) === point &&
+              c.views.get('dense').positions.size === c.snapshot.nodes.length &&
+              document.querySelectorAll('canvas').length === 1 &&
+              surface.getContext('2d').getContextAttributes().willReadFrequently === expected;
+        }""", count != 999)
+    growth.evaluate("()=>rippleFixture.controller.select(null)")
+    growth.evaluate("n=>rippleFixture.loadSynthetic(n)", 10000)
+    # Force the general paint path with one explicit, identical color. The
+    # uniform fast path must preserve all pixels, including clipped squares.
+    assert growth.evaluate("""async ()=>{
+        const c = rippleFixture.controller, view = c.views.get("dense");
+        const surface = document.querySelector("canvas"), ctx = surface.getContext("2d");
+        const id = c.snapshot.nodes[5000].id, position = view.positions.get(id);
+        const ink = getComputedStyle(surface).getPropertyValue("--interactive-accent").trim();
+        const frame = async ()=>{
+            ctx.save();ctx.resetTransform();ctx.clearRect(0,0,surface.width,surface.height);ctx.restore();
+            c.setMode("dense");
+            await new Promise(requestAnimationFrame);
+            return ctx.getImageData(0,0,surface.width,surface.height).data;
+        };
+        Object.assign(view.camera, {zoom:0.24,x:position.x,y:position.y});
+        c.colors.set(id,ink);
+        const reference = await frame();
+        c.colors.clear();
+        const actual = await frame();
+        return +surface.dataset.visibleCount===10000 && +surface.dataset.drawnNodes>0 &&
+          +surface.dataset.drawnEdges===0 && actual.every((v,i)=>v===reference[i]);
+    }""")
+    point = growth.evaluate("""()=>{
+        const c=rippleFixture.controller, canvas=document.querySelector("canvas");
+        const box=canvas.getBoundingClientRect();
+        return {x:Math.round(box.x+box.width/2), y:Math.round(box.y+box.height/2), id:c.snapshot.nodes[5000].id};
+    }""")
+    session = growth.context.new_cdp_session(growth)
+    for event in ("mousePressed","mouseReleased"):
+        session.send("Input.dispatchMouseEvent", dict(type=event,x=point["x"],y=point["y"],button="left",clickCount=1))
+    assert growth.evaluate("()=>[...rippleFixture.controller.selected]") == [point["id"]]
+    assert not errors, errors
+    checks.append("Dense overview matches the general layer pixel for pixel and picks the projected node")
+    growth.evaluate("rippleFixture.shutdown()")
+    expect(growth.locator("canvas")).to_have_count(0)
+    growth.close()
+    checks.append("A growing mock host renews its Canvas backing store and retains selection and positions")
     failure = browser.new_page(viewport={'width': 1200, 'height': 900})
     failure.add_init_script('const original = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function(kind,...args){if(String(kind).startsWith("webgl"))return null;return original.call(this,kind,...args)}')
     failure.goto((output / 'index.html').as_uri())

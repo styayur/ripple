@@ -122,19 +122,29 @@ export class WorkspaceController {
     const stable = analysis && analysis === this.analysis;
     this.analysis = analysis ?? analyzeGraph(snapshot);
     this.engine = new FilterEngine(snapshot, snapshot, this.analysis.adjacency);
+    if (
+      stable &&
+      this.visible.emptyQuery &&
+      this.filter.query.trim() === '' &&
+      (this.coloring === 'community' || this.coloring === 'folder' || this.coloring === 'type')
+    ) {
+      // The analysis and every eligible edge, path and ID are unchanged.
+      this.visible = { ...this.visible, revision: snapshot.revision };
+      this.route.clear();
+      this.emit();
+      return;
+    }
     if (stable) {
       this.style(this.coloring, this.minWeight, this.relation);
       return;
     }
 
     this.layoutRevision++;
-    const ids = new Set(snapshot.nodes.map((node) => node.id));
+    const ids = this.analysis.adjacency;
     for (const id of this.selected) if (!ids.has(id)) this.selected.delete(id);
     for (const [mode, state] of this.views) {
-      const seeds = seedPositions(snapshot, mode, this.analysis);
       for (const id of state.positions.keys()) if (!ids.has(id)) state.positions.delete(id);
-      for (const [id, position] of seeds)
-        if (!state.positions.has(id)) state.positions.set(id, position);
+      seedPositions(snapshot, mode, this.analysis, state.positions);
     }
     this.style(this.coloring, this.minWeight, this.relation);
   }
@@ -153,15 +163,18 @@ export class WorkspaceController {
       emptyQuery: result.emptyQuery,
     };
     this.incident.clear();
-    for (const edge of this.visible.edges)
-      for (const id of [edge.source, edge.target]) {
-        let row = this.incident.get(id);
-        if (!row) {
-          row = [];
-          this.incident.set(id, row);
-        }
-        row.push(edge);
+    const append = (id: string, edge: GraphEdge) => {
+      let row = this.incident.get(id);
+      if (!row) {
+        row = [];
+        this.incident.set(id, row);
       }
+      row.push(edge);
+    };
+    for (const edge of this.visible.edges) {
+      append(edge.source, edge);
+      append(edge.target, edge);
+    }
   }
   setFilter(query: string, threshold: number): void {
     // Parse/score before committing state, so invalid input cannot partially apply.
@@ -201,6 +214,9 @@ export class WorkspaceController {
     this.closed = true;
     this.listeners.clear();
     this.selected.clear();
+    this.incident.clear();
+    this.colors.clear();
+    this.route.clear();
     for (const state of this.views.values()) state.positions.clear();
   }
 }

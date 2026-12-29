@@ -1,11 +1,15 @@
 """Run after the packaged browser suite. Requires jsonschema 4.25.1."""
+import argparse
 import json
 import subprocess
 from pathlib import Path
 from jsonschema import Draft202012Validator as Validator
 
 root=Path(__file__).resolve().parents[1]
-out=root/"reports/browser/continuity"
+parser=argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--input",type=Path,default=root/"reports/browser/continuity",
+                    help="Packaged continuity test output directory")
+out=parser.parse_args().input
 example=json.loads(subprocess.check_output(["node","--import","tsx","scripts/core-example.ts"],cwd=root))
 def read(p):
     return json.loads(p.read_text(encoding="utf-8-sig"))

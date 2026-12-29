@@ -1,4 +1,5 @@
 import {
+  BufferAttribute,
   BufferGeometry,
   CanvasTexture,
   Color,
@@ -176,17 +177,17 @@ export class GalaxyGraphRenderer implements GraphRenderer {
       new Color(css.getPropertyValue('--background-primary').trim() || '#20252b'),
     );
     if (
-      this.revision !== this.controller.snapshot.revision ||
+      this.revision !== this.controller.layoutRevision ||
       this.visibleIdentity !== this.controller.visible.ids
     ) {
       const geometryStarted = performance.now();
       this.clearObjects();
-      this.revision = this.controller.snapshot.revision;
+      this.revision = this.controller.layoutRevision;
       this.visibleIdentity = this.controller.visible.ids;
       this.ids = [...this.controller.visible.ids];
       const coordinates = new Float32Array(this.ids.length * 3),
         colors = new Float32Array(coordinates.length);
-      const palette = new Map<string, Color>();
+      const palette = new Map<string | number, Color>();
       let i = 0;
       for (const id of this.ids) {
         const p = this.state.positions.get(id)!;
@@ -194,25 +195,20 @@ export class GalaxyGraphRenderer implements GraphRenderer {
         coordinates[i + 1] = p.y;
         coordinates[i + 2] = p.z;
         const custom = this.controller.colors.get(id);
-        const key =
-          custom ?? String(hashId(this.controller.analysis.communities.get(id) ?? id) % 360);
-        const color =
-          palette.get(key) ??
-          (custom
-            ? new Color(custom)
-            : new Color().setHSL(
-                (hashId(this.controller.analysis.communities.get(id) ?? id) % 360) / 360,
-                0.5,
-                0.65,
-              ));
-        palette.set(key, color);
+        const key = custom ?? hashId(this.controller.analysis.communities.get(id) ?? id) % 360;
+        let color = palette.get(key);
+        if (!color) {
+          color =
+            typeof key === 'string' ? new Color(key) : new Color().setHSL(key / 360, 0.5, 0.65);
+          palette.set(key, color);
+        }
         colors[i++] = color.r;
         colors[i++] = color.g;
         colors[i++] = color.b;
       }
       const geometry = new BufferGeometry();
-      geometry.setAttribute('position', new Float32BufferAttribute(coordinates, 3));
-      geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
+      geometry.setAttribute('position', new BufferAttribute(coordinates, 3));
+      geometry.setAttribute('color', new BufferAttribute(colors, 3));
       geometry.computeBoundingSphere();
       this.points = new Points(
         geometry,
@@ -225,16 +221,22 @@ export class GalaxyGraphRenderer implements GraphRenderer {
         }),
       );
       this.scene.add(this.points);
-      const links: number[] = [];
-      const edgeBudget = this.ids.length > 10_000 ? 5_000 : 100_000;
-      for (const edge of this.controller.visible.edges.slice(0, edgeBudget)) {
-        for (const id of [edge.source, edge.target]) {
-          const p = this.state.positions.get(id)!;
-          links.push(p.x, p.y, p.z);
-        }
+      const edges = this.controller.visible.edges;
+      const count = Math.min(edges.length, this.ids.length > 10_000 ? 5000 : 100000);
+      const links = new Float32Array(count * 6);
+      for (let j = 0; j < count; j++) {
+        const e = edges[j]!,
+          a = this.state.positions.get(e.source)!,
+          b = this.state.positions.get(e.target)!;
+        links[6 * j] = a.x;
+        links[6 * j + 1] = a.y;
+        links[6 * j + 2] = a.z;
+        links[6 * j + 3] = b.x;
+        links[6 * j + 4] = b.y;
+        links[6 * j + 5] = b.z;
       }
       const lineGeometry = new BufferGeometry();
-      lineGeometry.setAttribute('position', new Float32BufferAttribute(links, 3));
+      lineGeometry.setAttribute('position', new BufferAttribute(links, 3));
       this.lines = new LineSegments(
         lineGeometry,
         new LineBasicMaterial({ color: 0x7d95a8, transparent: true, opacity: 0.18 }),
@@ -256,7 +258,11 @@ export class GalaxyGraphRenderer implements GraphRenderer {
     }
     if (this.controller.selected.size) {
       const segments: number[] = [];
-      for (const edge of this.controller.visible.edges) {
+      const candidates =
+        this.controller.selected.size === 1 && !this.controller.route.size
+          ? this.controller.connections(this.controller.selected.values().next().value!)
+          : this.controller.visible.edges;
+      for (const edge of candidates) {
         if (segments.length >= 30000) break;
         if (
           this.controller.selected.has(edge.source) ||
@@ -283,25 +289,28 @@ export class GalaxyGraphRenderer implements GraphRenderer {
       this.scene.remove(this.selection);
       this.selection.geometry.dispose();
       this.selection.material.dispose();
+      this.selection = undefined;
     }
     const selected: number[] = [];
     for (const id of new Set([...this.controller.selected, ...this.controller.route])) {
       const p = this.state.positions.get(id);
       if (p && this.controller.visible.ids.has(id)) selected.push(p.x, p.y, p.z);
     }
-    const geometry = new BufferGeometry();
-    geometry.setAttribute('position', new Float32BufferAttribute(selected, 3));
-    this.selection = new Points(
-      geometry,
-      new PointsMaterial({
-        size: 16,
-        map: this.sprite!,
-        alphaTest: 0.4,
-        color: new Color(css.getPropertyValue('--text-normal').trim() || '#ffffff'),
-        sizeAttenuation: true,
-      }),
-    );
-    this.scene.add(this.selection);
+    if (selected.length) {
+      const geometry = new BufferGeometry();
+      geometry.setAttribute('position', new Float32BufferAttribute(selected, 3));
+      this.selection = new Points(
+        geometry,
+        new PointsMaterial({
+          size: 16,
+          map: this.sprite!,
+          alphaTest: 0.4,
+          color: new Color(css.getPropertyValue('--text-normal').trim() || '#ffffff'),
+          sizeAttenuation: true,
+        }),
+      );
+      this.scene.add(this.selection);
+    }
     this.renderer.domElement.dataset.mode = 'galaxy';
     this.renderer.domElement.dataset.visibleCount = String(this.ids.length);
     this.renderer.domElement.dataset.drawnNodes = String(this.ids.length);
@@ -386,8 +395,19 @@ export class GalaxyGraphRenderer implements GraphRenderer {
     this.clearObjects();
     this.sprite?.dispose();
     this.renderer?.dispose();
-    this.renderer?.forceContextLoss();
+    try {
+      this.renderer?.forceContextLoss();
+    } catch {
+      this.events.notice(
+        'WebGL context release failed. Close this tab to release remaining graphics resources.',
+      );
+    }
     this.renderer?.domElement.remove();
     this.renderer = undefined;
+    this.cleanup.length = 0;
+    this.ids = [];
+    this.visibleIdentity = undefined;
+    this.sprite = undefined;
+    this.controls = undefined;
   }
 }

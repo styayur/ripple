@@ -5,12 +5,14 @@ import time
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
-root = Path(__file__).resolve().parents[1]
-output = root / 'reports' / 'browser'
 observations = []
 parser = argparse.ArgumentParser()
+parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parents[1])
+parser.add_argument('--report', type=Path)
 parser.add_argument('--size', nargs='+', type=int, default=[32,1000,10000,50000])
-sizes = parser.parse_args().size
+args = parser.parse_args()
+sizes, root = args.size, args.root.resolve()
+output = root / 'reports' / 'browser'
 with sync_playwright() as p:
     browser = p.chromium.launch(headless=True, args=['--enable-webgl', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-precise-memory-info'])
     for count in sizes:
@@ -43,5 +45,5 @@ with sync_playwright() as p:
     version = browser.version
     browser.close()
 result = {'environment': f'Chromium {version}, headless SwiftShader, 1440x1000, synthetic Mock SDK host', 'note': 'Single run per size/mode. Initialization includes automation roundtrip; CPU draw is command submission, not GPU completion. Heap excludes worker/GPU memory; no forced GC. Frame intervals sampled during toolbar zoom. No claim of real Vault performance.', 'observations': observations}
-(root / 'reports' / 'render-benchmark.json').write_text(json.dumps(result, indent=2), encoding='utf-8')
+(args.report or root / 'reports' / 'render-benchmark.json').write_text(json.dumps(result, indent=2), encoding='utf-8')
 print(json.dumps(result, indent=2))

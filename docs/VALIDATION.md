@@ -1,5 +1,47 @@
 # Ripple validation
 
+## 0.4.1 · Consolidation
+
+Run the following checks from an isolated checkout with Node 22, Python 3.12 and the browsers in `tests/browser/requirements.txt`. Use synthetic files in temporary profiles. The [performance matrix](PERFORMANCE.md) runs separately. Keep distinct output folders for every duration test. The [CI workflow](../.github/workflows/ci.yml) runs the short checks on each PR and the merged commit.
+
+```sh
+npm ci
+npm run check
+python tests/test_native_automerge.py -v
+python -m pip install -r tests/browser/requirements.txt
+python -m playwright install chromium firefox webkit
+npm run test:browser
+npm run test:standalone
+python tests/browser/continuity.py
+python tests/browser/consolidation.py
+uv run --with jsonschema==4.25.1 python scripts/validate-schemas.py
+node --import tsx scripts/compare-core.mjs ../0.4.0
+python tests/browser/continuity.py --only-soak --duration 7320 --cycles 500 --output soak-041
+python scripts/assess.py reports/browser/soak-041 reports/lifetime-041.json --soak-archive dist/ripple-web-0.4.1.zip
+```
+
+With a named continuity run, pass its output directory to `scripts/validate-schemas.py --input`. The default reads `reports/browser/continuity`.
+
+The independent comparison needs the built 0.4.0 checkout described in [Performance](PERFORMANCE.md). It compares full rebuilds there with incremental catalogs here using 10,000 synthetic documents, content and metadata edits, a move, a deletion and weighted and inferred graphs. It checks exact reference diagnostics, relation provenance, scores, visible IDs and edges, analysis, community and individual selection, paths and the four initial layouts. The earlier 300-step randomized rebuild test remains in place.
+
+The packaged fault tests cover a version 2 database and repeated reloads, cancellation, terminated indexing with an injected error, failure during a batched write, recovery after quota rejection, damaged view state and a failed WebGL context release. A forced release error must be surfaced and a 2D renderer must remain available. This does not guarantee a driver can reclaim the context without closing the tab. The directory tests use temporary origin-private storage, synthetic files, a substituted picker and injected permission results. Native permission prompts are NOT_TESTED.
+
+The duration test records every cycle and runs for at least 7,200 seconds measured independently by the monotonic clock and UTC timestamps. The release example budgets two extra minutes. It updates a source in a 1,000-note workspace, verifies an exact title filter, clears it, visits all modes and switches between two workspaces. Samples cover active scripts, canvases, attached nodes, stale canvas handlers, global registrations and tracked WebGL contexts. CDP counters include unreachable nodes and handlers awaiting collection. Keep time series, first and last 50-cycle medians, maxima and slopes. A bounded sample is evidence for that workload only. The archive digest must match the file actually served.
+
+Canvas waits check the exact mode, count, nonzero visible rectangle and one mounted canvas inside the page. Returning only a boolean avoids retaining a detached element through automation inspector handles. On Windows, `./scripts/observe-soak.ps1 -BrowserId PID -OutputFile PATH` optionally samples the test browser and direct children every 30 seconds. The script verifies the Playwright process ancestry first. Summed resident sets may double-count shared pages. Compare the private byte trend separately. Keep interrupted runs and diagnostic samples separate from complete duration tests.
+
+The first two duration attempts stopped after 242 and 123 cycles. Profiling the synthetic page found detached canvases reachable through DevTools handles. With the original locator-based wait the detached root count rose from 83 to 408 between cycles 2 and 10. Repeating the same operations with a boolean visibility check yielded zero at both checkpoints. The remaining one text node per fill-and-clear cycle coincided with native undo commands. A separate Chromium page with one input and no application code reproduced that growth, reaching 508 nodes on cycles 500, 600 and 750. Those controls include explicit collections. The full mixed test uses normal garbage collection.
+
+A subsequent 500-cycle run measured 7,200.00 seconds on the monotonic clock and 7,197.42 seconds between the UTC timestamps. The independent gate rejected it. Both readings and all samples remain in the evidence. The duration driver now schedules against both clocks and checks both at completion.
+
+The accepted [duration series](https://github.com/styayur/ripple/releases/download/0.4.1/consolidation-evidence.zip) ran on the Web archive built at `ca1dcd0`. The original driver measured 7,320.00 monotonic seconds and 7,320.33 seconds between UTC timestamps over 500 cycles and 2,000 mode changes. The updated dual-clock scheduler was checked separately. Every end-of-cycle sample contained two workers, one canvas, 957 attached DOM nodes, zero stale canvas listeners and zero tracked live WebGL contexts. Page JS heap medians for the first and last 50 cycles were 7.93 and 8.30 MiB. Across 241 Windows samples, summed private memory for the browser and direct children rose from 485.69 to 646.07 MiB at the first and last 20-sample medians. Peak private memory was 657.25 MiB. Growth remains a monitoring concern.
+
+正式长测的两个时钟均达到 7,320 秒，完成 500 轮和 2,000 次模式切换。每轮结束均有两个 Worker、一个画布和 957 个挂载节点。进程私有内存合计由前 20 次中位数 485.69 MiB 增至后 20 次的 646.07 MiB。该增长需要继续跟踪。原始数据、未通过的时钟校验及两次中断记录均在证据包内。
+
+Before publication compare both platform builds, the strict ruleset and the exact PR and main CI runs. Supply the successful main run ID to [Pages](../.github/workflows/pages.yml). Compare every anonymous response body to the matching Web archive member. Repeat ZIP and production checks after publication, verify the Latest tag and recompute release checksums.
+
+中文验收说明见[发行记录](../CHANGELOG.md)。对照使用临时合成资料。目录授权界面未做原生交互测试。真实设备、硬件 GPU、真实 Obsidian 客户端和 Chrome 商店审核均为 OUT_OF_SCOPE。持续运行记录保留每轮数据，浏览器计数包含尚未回收的对象，不能据此证明所有工作负载均无泄漏。
+
 ## 0.4.0 · Continuity
 
 Use synthetic documents only. The portable input in tests/legacy-workspace.json was generated by fresh() at tag 0.3.0 with two Chinese notes, a query, selection, camera and pin. The 300-step seeded test compares every incremental snapshot, reference, diagnostic, analysis and query to an independent full rebuild. Additional checks cover aborts, invalid operations, path swaps, parser limits, provider rollback, inferred provenance and JSON/CSV round trips.

@@ -16,13 +16,14 @@ assert.ok(manifest.description.length <= 250 && manifest.description.endsWith('.
 assert.match(manifest.version, /^\d+\.\d+\.\d+(?:-(?:rc|alpha)\.\d+)?$/);
 if (process.env.RELEASE_TAG) assert.equal(process.env.RELEASE_TAG, manifest.version);
 const expected = ['main.js', 'manifest.json', 'styles.css'];
+const sdk = 'ripple-core-' + manifest.version + '.zip';
 const archives = ['web', 'chrome'].map(
   (name) => 'ripple-' + name + '-' + manifest.version + '.zip',
 );
 const files = await readdir('dist');
 assert.deepEqual(
   files.filter((name) => name !== 'SHA256SUMS.txt').sort(),
-  [...expected, ...archives].sort(),
+  [...expected, ...archives, sdk].sort(),
 );
 const checksums = [];
 const realEvidence =
@@ -80,6 +81,15 @@ for (const [index, name] of archives.entries()) {
   }
   checksums.push(createHash('sha256').update(data).digest('hex') + '  ' + name);
 }
+await import('./check-boundaries.mjs');
+await import('./check-core.mjs');
+checksums.push(
+  createHash('sha256')
+    .update(await readFile('dist/' + sdk))
+    .digest('hex') +
+    '  ' +
+    sdk,
+);
 const code = await readFile('dist/main.js', 'utf8');
 new vm.Script(code, { filename: 'main.js' });
 const externals = [...code.matchAll(/require\(["']([^"']+)["']\)/g)].map((match) => match[1]);

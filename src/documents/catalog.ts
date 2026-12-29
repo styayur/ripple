@@ -1,7 +1,8 @@
-import { Buckets, fingerprint } from './dependencies';
+import { fingerprint } from '../core/fingerprint';
+import { Buckets, Table } from './dependencies';
 import { adapters } from './adapters';
 import { slug } from './markdown';
-import { limits, validateSources, markdown } from './import';
+import { limits, textBytes, validateSources, markdown } from './import';
 import type { Progress, Source } from './import';
 import type { Reference } from './markdown';
 import type { GraphEdge, GraphNode } from '../core/types';
@@ -10,19 +11,41 @@ import { normalizeText } from '../core/query-parser';
 import { emptyCatalog } from './model';
 import type { Catalog, Document, Resolution } from './model';
 export { mergeFiles } from './import';
-type Multi = Map<string, Set<string>>;
+interface Row {
+  edges: GraphEdge[];
+  keys: readonly string[];
+}
 interface Index {
   paths: Map<string, string>;
-  names: Multi;
-  dependents: Multi;
-  keys: Multi;
-  incoming: Multi;
-  outgoing: Map<string, GraphEdge[]>;
-  nodes: Map<string, GraphNode>;
+  names: Buckets;
+  dependents: Buckets;
+  incoming: Buckets;
+  rows: Table<Row>;
+  ordinal: Map<string, number>;
+  body: boolean;
 }
 // Keep the lookup tables in the owning realm. A structured clone is still a valid cold start.
 const cache = new WeakMap<Catalog, Index>();
-const encoder = new TextEncoder();
+const singleFormats = {
+  wiki: Object.freeze(['wiki'] as const),
+  markdown: Object.freeze(['markdown'] as const),
+  html: Object.freeze(['html'] as const),
+};
+function sameEdges(a: GraphEdge[], b: GraphEdge[]) {
+  return (
+    a.length === b.length &&
+    a.every((e, i) => {
+      const other = b[i]!;
+      return (
+        e.target === other.target &&
+        e.weight === other.weight &&
+        e.formats!.length === other.formats!.length &&
+        e.formats!.every((f, j) => f === other.formats![j])
+      );
+    })
+  );
+}
+
 function namesOf(doc?: Document) {
   if (!doc) return new Set<string>();
   return new Set(
@@ -35,7 +58,7 @@ function namesOf(doc?: Document) {
     ].map(normalizeText),
   );
 }
-function resolver(docs: Map<string, Document>, paths: Index['paths'], names: Multi) {
+function resolver(docs: Map<string, Document>, paths: Index['paths'], names: Buckets) {
   return (source: Document, ref: Reference, keys: Set<string>): Resolution => {
     try {
       // An exact root path is the highest priority match. Its backlink alone
@@ -43,6 +66,33 @@ function resolver(docs: Map<string, Document>, paths: Index['paths'], names: Mul
       if (ref.target.startsWith('/') && !ref.target.includes('#') && !ref.target.includes('%')) {
         const id = paths.get(ref.target.slice(1));
         if (id) return { id, anchor: '' };
+      }
+      // A single relative segment needs neither URL decoding nor a directory
+      // stack. Keep the same local and global negative dependencies.
+      if (
+        ref.format === 'wiki' &&
+        ref.target &&
+        !ref.target.startsWith('.') &&
+        !/[\\/#%:\p{Cc}]/u.test(ref.target)
+      ) {
+        const name = ref.target.normalize('NFC');
+        const local = source.path.slice(0, source.path.lastIndexOf('/') + 1) + name;
+        const direct = paths.get(local);
+        if (direct) return { id: direct, anchor: '' };
+        const localKey = normalizeText(local);
+        keys.add(localKey);
+        const relative = paths.get(local + '.md');
+        if (relative) return { id: relative, anchor: '' };
+        const key = normalizeText(name);
+        keys.add(key);
+        const match =
+          paths.get(name) ??
+          (!markdown.test(name) ? paths.get(name + '.md') : undefined) ??
+          names.get(key) ??
+          names.get(localKey);
+        return typeof match === 'string'
+          ? { id: match, anchor: '' }
+          : { issue: match ? 'ambiguous' : 'missing' };
       }
       const [raw, ...hash] = ref.target.split('#');
       const name = decodeURIComponent(raw!).normalize('NFC');
@@ -68,7 +118,7 @@ function resolver(docs: Map<string, Document>, paths: Index['paths'], names: Mul
           return (
             paths.get(path) ??
             (!markdown.test(path) ? paths.get(path + '.md') : undefined) ??
-            (ids?.size === 1 ? ids.values().next().value : ids ? null : undefined)
+            (typeof ids === 'string' ? ids : ids ? null : undefined)
           );
         };
         id = direct ?? paths.get(local + '.md');
@@ -97,12 +147,26 @@ export function buildCatalog(
 ): Catalog {
   signal?.throwIfAborted();
   const prior = cache.get(previous);
-  validateSources(sources, previous.docs);
+  // Identity and order are checked by value. Callers may reuse and mutate source
+  // objects. Never trust the array identity, a fingerprint or a cloned catalog.
+  const aligned =
+    !!prior &&
+    Array.isArray(sources) &&
+    sources.length === previous.docs.size &&
+    !exclude.length &&
+    sources.every((s, i) => {
+      const node = previous.snapshot.nodes[i];
+      return node && node.id === s.id && node.path === s.path;
+    });
+  const lengths = aligned ? undefined : validateSources(sources, prior ? previous.docs : undefined);
+  let bytesTotal = 0;
+
   const affected = new Set<string>(),
     deleted = new Set<string>(),
     edited = new Set<string>();
-  let topologyChanged = !prior;
-  const docs = new Map<string, Document>();
+  let topologyChanged =
+    !prior || (!aligned && !!prior && !exclude.length && sources.length !== previous.docs.size);
+  let docs = aligned ? previous.docs : new Map<string, Document>();
   let changed = 0,
     linkCount = 0;
   for (const [i, source] of sources.entries()) {
@@ -113,6 +177,9 @@ export function buildCatalog(
     if (exclude.some((prefix) => source.path === prefix || source.path.startsWith(prefix + '/')))
       continue;
     let doc = previous.docs.get(source.id);
+    const bytes =
+      lengths?.[i] ?? (doc && doc.text === source.text ? doc.bytes : textBytes(source.text));
+    if ((bytesTotal += bytes) > limits.total) throw Error('Document size limit');
     if (!doc || doc.path !== source.path || doc.text !== source.text) {
       try {
         const adapter = adapters.identify(source.path);
@@ -130,7 +197,7 @@ export function buildCatalog(
           mime: adapter.mime,
           body: plain,
           fingerprint: fingerprint(source.text),
-          bytes: encoder.encode(source.text).length,
+          bytes,
           title: title || source.path.split('/').at(-1)!.replace(markdown, ''),
           tags,
           aliases,
@@ -145,7 +212,10 @@ export function buildCatalog(
       edited.add(source.id);
     }
     if ((linkCount += doc.links.length) > limits.links) throw Error('Too many links');
-    docs.set(source.id, doc);
+    if (!aligned || edited.has(source.id)) {
+      if (docs === previous.docs) docs = new Map(docs);
+      docs.set(source.id, doc);
+    }
   }
 
   let paths = prior?.paths ?? new Map<string, string>();
@@ -153,10 +223,10 @@ export function buildCatalog(
     watchers = new Buckets(prior?.dependents),
     incoming = new Buckets(prior?.incoming);
   const invalidate = (key: string) => {
-    for (const id of prior?.dependents.get(key) ?? []) affected.add(id);
+    for (const id of prior?.dependents.ids(key) ?? []) affected.add(id);
   };
-  if (prior) for (const id of previous.docs.keys()) if (!docs.has(id)) deleted.add(id);
-  if (prior && !topologyChanged) {
+  if (prior && !aligned) for (const id of previous.docs.keys()) if (!docs.has(id)) deleted.add(id);
+  if (prior && !aligned && !topologyChanged) {
     let i = 0;
     for (const id of docs.keys())
       if (previous.snapshot.nodes[i++]?.id !== id) {
@@ -172,7 +242,7 @@ export function buildCatalog(
     if (old?.path !== doc?.path) {
       if (prior && paths === prior.paths) paths = new Map(paths);
       if (old) {
-        for (const ref of prior?.incoming.get(id) ?? []) affected.add(ref);
+        for (const ref of prior?.incoming.ids(id) ?? []) affected.add(ref);
         paths.delete(old.path);
         invalidate(normalizeText(old.path));
         invalidate(normalizeText(old.path.replace(markdown, '')));
@@ -191,9 +261,26 @@ export function buildCatalog(
         names.change(key, id, true);
         invalidate(key);
       }
-    if (old && doc && JSON.stringify(old.headings) !== JSON.stringify(doc.headings))
-      for (const ref of prior?.incoming.get(id) ?? []) affected.add(ref);
-    affected.add(id);
+    if (
+      old &&
+      doc &&
+      (old.headings.length !== doc.headings.length ||
+        old.headings.some((h, i) => h.anchor !== doc.headings[i]!.anchor))
+    ) {
+      // Self references have no graph edge, so they are absent from incoming.
+      affected.add(id);
+      for (const ref of prior?.incoming.ids(id) ?? []) affected.add(ref);
+    }
+    if (
+      !old ||
+      !doc ||
+      old.path !== doc.path ||
+      old.links.length !== doc.links.length ||
+      old.links.some(
+        (l, i) => l.target !== doc.links[i]!.target || l.format !== doc.links[i]!.format,
+      )
+    )
+      affected.add(id);
   }
   for (const id of changes) {
     const doc = docs.get(id);
@@ -205,70 +292,79 @@ export function buildCatalog(
       }
     }
   }
-  const resolve = resolver(docs, paths, names.value);
-  const refs = new Map<string, Resolution[]>(),
-    rows = new Map<string, GraphEdge[]>(),
-    dependencies: Multi = new Map();
-  const edges: GraphEdge[] = [],
-    nodes: GraphNode[] = [],
-    byId = new Map<string, GraphNode>();
+  const resolve = resolver(docs, paths, names);
+  const rows = new Table(prior?.rows);
+  const refs = prior
+    ? affected.size
+      ? new Map(previous.refs)
+      : previous.refs
+    : new Map<string, Resolution[]>();
   for (const id of affected) {
-    for (const key of prior?.keys.get(id) ?? []) watchers.change(key, id, false);
-    for (const e of prior?.outgoing.get(id) ?? []) incoming.change(e.target, id, false);
+    const row = prior?.rows.get(id);
+    if (row) {
+      for (const key of row.keys) watchers.change(key, id, false);
+      for (const edge of row.edges) incoming.change(edge.target, id, false);
+    }
+    if (!docs.has(id)) {
+      rows.set(id, undefined);
+      refs.delete(id);
+    }
   }
+  let processed = 0;
+  for (const id of affected) {
+    if (++processed % 100 === 0) signal?.throwIfAborted();
+    const doc = docs.get(id);
+    if (!doc) continue;
+    const keys = new Set<string>();
+    const outgoing = new Map<string, { weight: number; formats: Reference['format'][] }>();
+    refs.set(
+      id,
+      doc.links.map((link) => {
+        const result = resolve(doc, link, keys);
+        if (result.id && result.id !== id) {
+          const group = outgoing.get(result.id);
+          if (group) {
+            group.weight++;
+            if (!group.formats.includes(link.format)) group.formats.push(link.format);
+          } else outgoing.set(result.id, { weight: 1, formats: [link.format] });
+        }
+        return result;
+      }),
+    );
+    const edges = new Array<GraphEdge>(outgoing.size);
+    let edgeIndex = 0;
+    for (const [target, { weight, formats }] of outgoing) {
+      edges[edgeIndex++] = {
+        id: id + '>' + target,
+        source: id,
+        target,
+        directed: true,
+        kind: 'link',
+        weight,
+        formats: formats.length === 1 ? singleFormats[formats[0]!] : formats,
+      };
+      incoming.change(target, id, true);
+    }
+    for (const key of keys) watchers.change(key, id, true);
+    const old = prior?.rows.get(id);
+    const stable = old && sameEdges(old.edges, edges);
+    if (!stable) topologyChanged = true;
+    rows.set(id, { edges: stable ? old.edges : edges, keys: [...keys] });
+  }
+  for (const id of edited) affected.add(id);
+  const ordinal = aligned ? prior.ordinal : new Map<string, number>();
+  const sparse = aligned && !body && !prior.body;
+  const nodes: GraphNode[] = sparse ? previous.snapshot.nodes.slice() : [];
   let budget = body ? 8_000_000 : 0;
-  for (const doc of docs.values()) {
-    if (nodes.length % 100 === 0) signal?.throwIfAborted();
-    const { id, path, title, aliases, tags, metadata } = doc;
+  for (const id of sparse ? affected : docs.keys()) {
+    if (++processed % 100 === 0) signal?.throwIfAborted();
+    const doc = docs.get(id)!;
+    const { path, title, aliases, tags, metadata } = doc;
     const content = doc.body.slice(0, Math.min(32768, budget));
     budget -= content.length;
-    let row = prior?.outgoing.get(id);
-    if (row && !affected.has(id)) {
-      refs.set(id, previous.refs.get(id)!);
-      dependencies.set(id, prior!.keys.get(id)!);
-    } else {
-      const keys = new Set<string>();
-      row = [];
-      const outgoing = new Map<string, { weight: number; formats: Set<Reference['format']> }>();
-      refs.set(
-        id,
-        doc.links.map((link) => {
-          const result = resolve(doc, link, keys);
-          if (result.id && result.id !== id) {
-            const group = outgoing.get(result.id) ?? {
-              weight: 0,
-              formats: new Set<Reference['format']>(),
-            };
-            group.weight++;
-            group.formats.add(link.format);
-            outgoing.set(result.id, group);
-          }
-          return result;
-        }),
-      );
-      for (const [target, { weight, formats }] of outgoing)
-        row.push({
-          id: id + '>' + target,
-          source: id,
-          target,
-          directed: true,
-          kind: 'link',
-          weight,
-          formats: [...formats],
-        });
-
-      dependencies.set(id, keys);
-      for (const key of keys) watchers.change(key, id, true);
-      for (const e of row) incoming.change(e.target, id, true);
-      const old = prior?.outgoing.get(id);
-      if (old && JSON.stringify(row) === JSON.stringify(old)) row = old;
-      else topologyChanged = true;
-    }
-    rows.set(id, row);
-    for (const edge of row) edges.push(edge);
-    const old = prior?.nodes.get(id);
-    const reuse =
-      old && old.content === content && !edited.has(id) && previous.refs.get(id) === refs.get(id);
+    const offset = prior?.ordinal.get(id);
+    const old = offset === undefined ? undefined : previous.snapshot.nodes[offset];
+    const reuse = old && old.content === content && !affected.has(id);
     if (!reuse) affected.add(id);
     const node = reuse
       ? old
@@ -283,8 +379,17 @@ export function buildCatalog(
           links: doc.links.map((l) => l.target),
           broken: refs.get(id)!.some((r) => !!r.issue),
         };
-    byId.set(id, node);
-    nodes.push(node);
+    if (sparse) nodes[offset!] = node;
+    else {
+      if (!aligned) ordinal.set(id, nodes.length);
+      nodes.push(node);
+    }
+  }
+  let edges = previous.snapshot.edges;
+  if (topologyChanged) {
+    const flat: GraphEdge[] = [];
+    for (const id of docs.keys()) for (const edge of rows.get(id)!.edges) flat.push(edge);
+    edges = flat;
   }
   progress(sources.length, sources.length);
   signal?.throwIfAborted();
@@ -299,12 +404,12 @@ export function buildCatalog(
   };
   cache.set(result, {
     paths,
-    names: names.value,
-    dependents: watchers.value,
-    keys: dependencies,
-    incoming: incoming.value,
-    outgoing: rows,
-    nodes: byId,
+    names,
+    dependents: watchers,
+    incoming,
+    rows,
+    ordinal,
+    body,
   });
   return result;
 }
@@ -326,21 +431,21 @@ export function checkCatalog(catalog: Catalog) {
       fingerprint(doc.text) !== doc.fingerprint
     )
       throw Error('Invalid document index');
-    for (const k of index.keys.get(id)!)
-      if (!index.dependents.get(k)?.has(id)) throw Error('Missing dependency');
-    for (const e of index.outgoing.get(id)!) {
+    for (const k of index.rows.get(id)!.keys)
+      if (!index.dependents.has(k, id)) throw Error('Missing dependency');
+    for (const e of index.rows.get(id)!.edges) {
       if (
         e !== catalog.snapshot.edges[count++] ||
         !catalog.docs.has(e.target) ||
-        !index.incoming.get(e.target)?.has(id)
+        !index.incoming.has(e.target, id)
       )
         throw Error('Invalid edge index');
     }
   }
   if (count !== catalog.snapshot.edges.length) throw Error('Missing edge');
-  for (const [id, refs] of index.incoming)
-    for (const src of refs)
-      if (!index.outgoing.get(src)?.some((e) => e.target === id)) throw Error('Stale backlink');
+  for (const [id] of index.incoming.entries())
+    for (const src of index.incoming.ids(id))
+      if (!index.rows.get(src)?.edges.some((e) => e.target === id)) throw Error('Stale backlink');
 }
 export type Change =
   | { type: 'put'; source: Source }

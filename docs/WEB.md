@@ -1,6 +1,6 @@
 # Web workbench · 使用指南
 
-[Open Ripple](https://styayur.github.io/ripple/). **Explore sample** opens the bundled Ocean atlas in a new workspace. The first online visit caches the static shell. Reload offline after caching completes. Installation is available through a supporting browser's install menu. For self-hosting, extract the Web ZIP and serve its directory over HTTPS or localhost.
+[Open Ripple](https://styayur.github.io/ripple/). **Explore sample** opens the bundled Ocean atlas in a new workspace. The first online visit caches the static shell. Reload offline after caching completes. Installation is available through a supporting browser's install menu. Before upgrading, export a [workspace backup](WORKSPACE.md) and close older tabs. For self-hosting, extract the [0.4.1 Web ZIP](https://github.com/styayur/ripple/releases/download/0.4.1/ripple-web-0.4.1.zip) and serve its directory over HTTPS or localhost.
 
 1. **Import** or drop a folder, Markdown files or a ZIP. Cancel before commit to keep the prior collection. To keep collections separate choose **New workspace** first.
 2. Press **/** for search and Enter to focus the highest-ranked match. Try `tag:coast`, `title:"Reef ecology"`, `path:Ocean` or `-path:Sky`. **Graph settings** includes optional body matching, path exclusions, link type, weight, color, language and theme.
@@ -14,7 +14,9 @@ Use **Saved searches** in Documents or Commands. Try +tag:coast +title:"Tidal po
 
 ## 中文
 
-打开[工作台](https://styayur.github.io/ripple/)，浏览内置海洋图集，或在工作区菜单新建工作区。首次联网并缓存完成后可离线重载。支持安装的浏览器可通过安装菜单添加应用。自托管请用 HTTPS 或 localhost 提供 Web ZIP 内的静态文件。
+升级前请先导出[工作区备份](WORKSPACE.md)并关闭旧标签页。自行部署时，解压 [0.4.1 Web ZIP](https://github.com/styayur/ripple/releases/download/0.4.1/ripple-web-0.4.1.zip)，通过 HTTPS 或 localhost 提供服务。
+
+打开[工作台](https://styayur.github.io/ripple/)，浏览内置海洋图集，或在工作区菜单新建工作区。首次联网并缓存完成后可离线重载。支持安装的浏览器可通过安装菜单添加应用。
 
 - 选择导入文件、文件夹或 ZIP，或直接拖放。导入时可取消。通过**导入 → 本地目录**绑定根目录名不同的只读来源，手动刷新或启用回到页面时检查。完整扫描会移除已消失文件的本地副本。断开关联会保留副本。浏览器不支持目录句柄时请重新选择目录。无系统级文件监听。
 - 在文档栏或命令面板打开**常用查询**。可筛选 is:broken、is:duplicate 或 is:orphan。图谱设置中展开推断关系与权重，文本相似度需开启正文索引。原文 JSON 和 CSV 可导入新工作区。

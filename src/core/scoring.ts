@@ -53,6 +53,22 @@ export function scoreGraph(
     return adjacency;
   }
   const adjacency = known ?? connect();
+  let maxDegree = 1;
+  for (const neighbors of adjacency.values()) maxDegree = Math.max(maxDegree, neighbors.size);
+  const scale = Math.log1p(maxDegree);
+  if (query.empty) {
+    const reasons: readonly string[] = Object.freeze([]);
+    return graph.nodes.map(({ id }) => ({
+      id,
+      total: 1,
+      lexical: 1,
+      proximity: 0,
+      degree: Math.log1p(adjacency.get(id)?.size ?? 0) / scale,
+      exact: false,
+      excluded: false,
+      reasons,
+    }));
+  }
   const key = JSON.stringify(query.terms);
   const structural = query.terms.some((term) => term.field === 'is');
   const names = new Map<string, number>();
@@ -131,12 +147,10 @@ export function scoreGraph(
       }
     }
   }
-  let maxDegree = 1;
-  for (const neighbors of adjacency.values()) maxDegree = Math.max(maxDegree, neighbors.size);
   return base.map(({ node, lexical, exact, excluded, reasons }) => {
     const depth = distance.get(node.id);
     const proximity = depth === undefined ? 0 : 1 / (depth + 1);
-    const degree = Math.log1p(adjacency.get(node.id)?.size ?? 0) / Math.log1p(maxDegree);
+    const degree = Math.log1p(adjacency.get(node.id)?.size ?? 0) / scale;
     const total = excluded
       ? 0
       : positives.length === 0 || exact

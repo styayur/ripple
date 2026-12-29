@@ -2,6 +2,7 @@
   "extends": "./tsconfig.json",
   "compilerOptions": { "types": [] },
   "include": [
+    "src/index.ts",
     "src/core/**/*.ts",
     "src/documents/**/*.ts",
     "src/renderers/**/*.ts",

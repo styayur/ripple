@@ -1,6 +1,7 @@
 """Independent ZIP and optional public site acceptance, with synthetic files only."""
 import argparse
 import functools
+import hashlib
 import json
 import platform
 import tempfile
@@ -14,10 +15,13 @@ from playwright.sync_api import sync_playwright, expect
 root = Path(__file__).resolve().parents[2]
 parser = argparse.ArgumentParser()
 parser.add_argument("--site")
-parser.add_argument("--web", type=Path, default=root / "dist/ripple-web-0.4.0.zip")
+parser.add_argument("--web", type=Path, default=root / "dist/ripple-web-0.4.1.zip")
 parser.add_argument("--cycles", type=int, default=12)
+parser.add_argument("--duration",type=int,default=0,help="Minimum elapsed seconds for the mixed workload")
+parser.add_argument("--only-soak",action="store_true")
 parser.add_argument("--output", default="continuity")
 args = parser.parse_args()
+if args.cycles<1 or args.duration<0:parser.error("Invalid soak limits")
 out = root / "reports/browser" / args.output
 out.mkdir(parents=True, exist_ok=True)
 expect.set_options(timeout=20000)
@@ -32,8 +36,22 @@ def click(page, name):
     page.get_by_role("button", name=name, exact=True).first.click()
 
 def canvas(page, mode, n):
-    page.locator(f'canvas[data-mode="{mode}"][data-visible-count="{n}"][data-draw-ms]').wait_for()
-    expect(page.locator("canvas")).to_have_count(1)
+    # Returning element handles during a long run can root detached canvases
+    # in the browser inspector. Keep the exact selector and visibility checks
+    # in the page and return only the boolean result.
+    target = f'canvas[data-mode="{mode}"][data-visible-count="{n}"][data-draw-ms]'
+    deadline = time.monotonic() + 45
+    while time.monotonic() < deadline:
+        if page.evaluate("""selector => {
+            const canvas = document.querySelector(selector);
+            if (!canvas || document.querySelectorAll('canvas').length !== 1) return false;
+            const rect = canvas.getBoundingClientRect();
+            return canvas.checkVisibility({visibilityProperty:true}) &&
+                getComputedStyle(canvas).visibility === 'visible' && rect.width > 0 && rect.height > 0;
+        }""", target):
+            return
+        page.wait_for_timeout(20)
+    raise AssertionError(f"Expected one visible, drawn canvas matching {target}")
 
 def upload(page, path, data, selector="#documents"):
     page.locator(selector).set_input_files(dict(name=path, mimeType="application/octet-stream", buffer=data))
@@ -184,7 +202,27 @@ def handles(browser):
     page.evaluate("FileSystemHandle.prototype.queryPermission=async()=>'denied';window.dispatchEvent(new Event('focus'))")
     expect(page.locator("#message")).to_contain_text("expired")
     expect(page.locator(".file")).to_have_text("Refreshed")
+    page.evaluate("FileSystemHandle.prototype.queryPermission=async()=>'granted'")
+    populate("# Reconnected")
+    click(page,"Import")
+    click(page,"Local folders")
+    click(page,"Reselect Chosen")
+    expect(page.locator(".file")).to_have_text("Reconnected")
+    page.evaluate("""async()=>{
+      const root=await showDirectoryPicker({mode:'read'});
+      const sub=await root.getDirectoryHandle('Migrated',{create:true});
+      const writer=await (await sub.getFileHandle('renamed.md',{create:true})).createWritable();
+      await writer.write('# Reconnected');await writer.close();await root.removeEntry('test.md');
+    }""")
+    for _ in range(3):
+        page.evaluate("window.dispatchEvent(new Event('focus'))")
+        expect(page.locator('.file[title="Chosen/Migrated/renamed.md"]')).to_have_count(1)
+        expect(page.locator("#loading")).not_to_be_visible()
+    page.reload()
+    canvas(page,"frontier",1)
+    expect(page.locator('.file[title="Chosen/Migrated/renamed.md"]')).to_have_count(1)
     page.close()
+    passed("Permission rebind, directory move, rename, repeated refresh and reload")
     passed("Chromium origin-private handle persistence, focus refresh and simulated denial")
 
 def recovery(browser):
@@ -219,7 +257,22 @@ def soak(browser,work):
             z.writestr(f"{i}.md",f"# Item {i}\n[[{(i+1)%1000}]]")
     page.locator("#documents").set_input_files(str(archive))
     canvas(page,"frontier",1000)
+    page.evaluate("""()=>{
+      window.writes=[];const put=IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put=function(...args){
+        if(this.name==='sources'&&Array.isArray(args[1])){
+          writes.push(args[1][1]);
+          if(window.failNext){window.failNext=false;this.transaction.abort();throw Error('Injected abort')}
+        }
+        return put.apply(this,args);
+      };
+    }""")
     upload(page,"0.md",b"# Updated\n[[1]]")
+    writes=page.evaluate("writes")
+    assert writes==[0],writes
+    page.evaluate("window.failNext=true")
+    upload(page,"0.md",b"# Discarded\n[[1]]")
+    expect(page.locator("#message")).to_contain_text("Injected abort")
     expect(page.locator(".file",has_text="Updated")).to_have_count(1)
     page.reload()
     canvas(page,"frontier",1000)
@@ -268,24 +321,60 @@ def soak(browser,work):
     page.locator("#popup input").fill("Loop")
     click(page,"Save")
     expect(page.locator(".workspace-name")).to_have_text("Loop")
+    count=1000 if args.duration else 1
+    if args.duration:
+        page.locator("#documents").set_input_files(str(archive))
+        canvas(page,"frontier",count)
+    session=page.context.new_cdp_session(page)
+    session.send("Performance.enable")
     t=time.monotonic()
+    start=time.time()
+    history=out/"cycles.jsonl"
+    if history.exists() and args.duration:raise FileExistsError("Use a fresh soak output")
     for i in range(args.cycles):
-        upload(page,"Loop.md",f"# Round {i}".encode())
-        canvas(page,"frontier",1)
+        upload(page,"0.md",f"# Round {i}\n[[1]]".encode())
+        canvas(page,"frontier",count)
+        if args.duration:
+            q=page.locator("#query")
+            q.fill(f'title:="Round {i}"')
+            canvas(page,"frontier",1)
+            expect(page.locator(".file")).to_have_count(1)
+            q.fill("")
+            canvas(page,"frontier",count)
         for mode in ("Dense","Cluster","Galaxy","Frontier"):
             click(page,mode)
-            canvas(page,mode.lower(),1)
-        for previous,next_name,n in [("Loop","Ocean atlas",32),("Ocean atlas","Loop",1)]:
+            canvas(page,mode.lower(),count)
+        for previous,next_name,n in [("Loop","Ocean atlas",32),("Ocean atlas","Loop",count)]:
             click(page,previous)
             page.locator("#popup .entries button",has_text=next_name).first.click()
             canvas(page,"frontier",n)
-        page.wait_for_timeout(180)
+        if args.duration:
+            expect(page.locator("#counts")).to_contain_text("1000 links")
+            expect(page.locator(".file",has_text=f"Round {i}")).to_have_count(1)
+            # Both timestamps are checked independently by assess.py. Windows
+            # can adjust UTC during a multi-hour monotonic run.
+            due=(i+1)*args.duration/args.cycles
+            remaining=max(t+due-time.monotonic(), start+due-time.time())
+            page.wait_for_timeout(max(180,remaining*1000+(50 if i+1==args.cycles else 0)))
+        else:page.wait_for_timeout(180)
         sample=page.evaluate("metrics()")
+        sample.update({m["name"]:m["value"] for m in session.send("Performance.getMetrics")["metrics"]
+                       if m["name"] in ["Nodes","Documents","JSEventListeners","JSHeapUsedSize","JSHeapTotalSize","TaskDuration"]})
+        sample.update(cycle=i+1,attachedNodes=page.evaluate("document.querySelectorAll('*').length"),utc=time.time())
+        if args.duration:
+            sample["workerScripts"]=sorted(w.url.split("/")[-1] for w in page.workers)
         sample.update(seconds=time.monotonic()-t,workers=len(page.workers))
         samples.append(sample)
-        (out/"lifetime.json").write_text(json.dumps(samples,indent=2))
-        assert sample["workers"]==1 and sample["canvases"]==1 and sample["contexts"]==0 and sample["stale"]==0,sample
+        if args.duration:
+            with history.open("a",encoding="utf8") as log:print(json.dumps(sample),file=log)
+            if i%10==0:print("cycle",i+1,sample["seconds"],flush=True)
+            assert sample["workerScripts"]==["indexer.js","layout.js"]
+        assert sample["workers"]==(2 if args.duration else 1) and sample["canvases"]==1 and sample["contexts"]==0 and sample["stale"]==0,sample
         assert sample["globals"]==samples[0]["globals"],sample
+    assert time.monotonic()-t>=args.duration and time.time()-start>=args.duration
+    (out/"lifetime.json").write_text(json.dumps(samples,indent=2))
+    (out/"workload.json").write_text(json.dumps(dict(start=start,end=time.time(),nodes=count,cycles=args.cycles,
+        minimumSeconds=args.duration,modeChanges=4*args.cycles,archiveHash=hashlib.sha256(args.web.read_bytes()).hexdigest())))
     page.close()
     passed(f"{args.cycles} import, render and workspace cycles, bounded workers, listeners, contexts and Canvas")
 
@@ -324,15 +413,17 @@ with tempfile.TemporaryDirectory() as tmp,sync_playwright() as p:
     url=args.site or f"http://127.0.0.1:{server.server_port}/"
     browser=p.chromium.launch(headless=True,args=gpu)
     versions["chromium"]=browser.version
-    portable(browser)
-    workflows(browser,work/"Local")
-    profile=p.chromium.launch_persistent_context(str(work/"handle-profile"),channel="chromium",headless=True,args=gpu,locale="en-US")
-    handles(profile)
-    profile.close()
-    recovery(browser)
+    if not args.only_soak:
+        portable(browser)
+        workflows(browser,work/"Local")
+        profile=p.chromium.launch_persistent_context(str(work/"handle-profile"),channel="chromium",headless=True,args=gpu,locale="en-US")
+        handles(profile)
+        profile.close()
+        recovery(browser)
     soak(browser,work)
     browser.close()
-    for engine in [p.chromium,p.firefox,p.webkit]:mobile(engine)
+    if not args.only_soak:
+        for engine in [p.chromium,p.firefox,p.webkit]:mobile(engine)
     server.shutdown()
     assert not errors,errors
     (out/"checks.json").write_text(json.dumps(dict(checks=checks,browsers=versions,os=platform.system(),site=args.site or "loopback",cycles=args.cycles,seconds=samples[-1]["seconds"]),indent=2)+"\n")
