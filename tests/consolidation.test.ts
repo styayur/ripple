@@ -202,6 +202,19 @@ test('a token-hash collision keeps both chunks and selects the earliest tied off
   assert.equal((await index.search(left))[0]!.offset, 0);
 });
 
+test('clamped Float32 cosine ties retain the first offset', async () => {
+  const index = new LocalVectors({
+    model: 'constant',
+    version: 'one',
+    dimensions: 6,
+    async embed() {
+      return new Float32Array(6).fill(1);
+    },
+  });
+  await index.update(new Map([['d-a', 'A'.repeat(2048)]]));
+  assert.deepEqual(await index.search('A'), [{ id: 'd-a', score: 1, offset: 0 }]);
+});
+
 test('moved chunks reuse exact vectors, searches cancel, stale writes and reads never publish', async () => {
   let calls = 0;
   const index = new LocalVectors({

@@ -29,6 +29,8 @@ export class RippleWorkspaceView extends ItemView {
   private stage!: HTMLElement;
   private inspector!: HTMLElement;
   private nodeList!: HTMLSelectElement;
+  private listedIds: ReadonlySet<string> | undefined;
+  private listedNodes: WorkspaceController['snapshot']['nodes'] | undefined;
   private bodyToggle!: HTMLInputElement;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private readonly unsubscribers: (() => void)[] = [];
@@ -219,8 +221,7 @@ export class RippleWorkspaceView extends ItemView {
           cls: 'ripple-render-error',
         });
       }
-    }
-    this.renderer?.update();
+    } else this.renderer?.update();
     this.hint.setText(
       controller.mode === 'galaxy'
         ? 'True 3D: drag to orbit · right drag to pan · wheel to zoom. Up to 100,000 links; 5,000 above 10,000 visible nodes.'
@@ -232,13 +233,20 @@ export class RippleWorkspaceView extends ItemView {
     );
     const selected = [...controller.selected][0];
     const oldNode = this.nodeList.value;
-    this.nodeList.empty();
-    this.nodeList.createEl('option', { text: 'Choose a node (first 200 visible)', value: '' });
-    let shown = 0;
-    for (const node of controller.snapshot.nodes) {
-      if (!controller.visible.ids.has(node.id)) continue;
-      this.nodeList.createEl('option', { value: node.id, text: node.title });
-      if (++shown === 200) break;
+    if (
+      this.listedIds !== controller.visible.ids ||
+      this.listedNodes !== controller.snapshot.nodes
+    ) {
+      this.listedIds = controller.visible.ids;
+      this.listedNodes = controller.snapshot.nodes;
+      this.nodeList.empty();
+      this.nodeList.createEl('option', { text: 'Choose a node (first 200 visible)', value: '' });
+      let shown = 0;
+      for (const node of controller.snapshot.nodes) {
+        if (!controller.visible.ids.has(node.id)) continue;
+        this.nodeList.createEl('option', { value: node.id, text: node.title });
+        if (++shown === 200) break;
+      }
     }
     this.nodeList.value = selected && controller.visible.ids.has(selected) ? selected : oldNode;
     this.inspector.empty();
@@ -352,6 +360,8 @@ export class RippleWorkspaceView extends ItemView {
     if (this.timer) clearTimeout(this.timer);
     this.renderer?.dispose();
     this.renderer = undefined;
+    this.listedIds = undefined;
+    this.listedNodes = undefined;
     for (const unsubscribe of this.unsubscribers) unsubscribe();
     this.unsubscribers.length = 0;
   }

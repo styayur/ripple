@@ -177,17 +177,17 @@ export class GalaxyGraphRenderer implements GraphRenderer {
       new Color(css.getPropertyValue('--background-primary').trim() || '#20252b'),
     );
     if (
-      this.revision !== this.controller.snapshot.revision ||
+      this.revision !== this.controller.layoutRevision ||
       this.visibleIdentity !== this.controller.visible.ids
     ) {
       const geometryStarted = performance.now();
       this.clearObjects();
-      this.revision = this.controller.snapshot.revision;
+      this.revision = this.controller.layoutRevision;
       this.visibleIdentity = this.controller.visible.ids;
       this.ids = [...this.controller.visible.ids];
       const coordinates = new Float32Array(this.ids.length * 3),
         colors = new Float32Array(coordinates.length);
-      const palette = new Map<string, Color>();
+      const palette = new Map<string | number, Color>();
       let i = 0;
       for (const id of this.ids) {
         const p = this.state.positions.get(id)!;
@@ -195,11 +195,11 @@ export class GalaxyGraphRenderer implements GraphRenderer {
         coordinates[i + 1] = p.y;
         coordinates[i + 2] = p.z;
         const custom = this.controller.colors.get(id);
-        const key =
-          custom ?? String(hashId(this.controller.analysis.communities.get(id) ?? id) % 360);
+        const key = custom ?? hashId(this.controller.analysis.communities.get(id) ?? id) % 360;
         let color = palette.get(key);
         if (!color) {
-          color = custom ? new Color(custom) : new Color().setHSL(Number(key) / 360, 0.5, 0.65);
+          color =
+            typeof key === 'string' ? new Color(key) : new Color().setHSL(key / 360, 0.5, 0.65);
           palette.set(key, color);
         }
         colors[i++] = color.r;
@@ -289,25 +289,28 @@ export class GalaxyGraphRenderer implements GraphRenderer {
       this.scene.remove(this.selection);
       this.selection.geometry.dispose();
       this.selection.material.dispose();
+      this.selection = undefined;
     }
     const selected: number[] = [];
     for (const id of new Set([...this.controller.selected, ...this.controller.route])) {
       const p = this.state.positions.get(id);
       if (p && this.controller.visible.ids.has(id)) selected.push(p.x, p.y, p.z);
     }
-    const geometry = new BufferGeometry();
-    geometry.setAttribute('position', new Float32BufferAttribute(selected, 3));
-    this.selection = new Points(
-      geometry,
-      new PointsMaterial({
-        size: 16,
-        map: this.sprite!,
-        alphaTest: 0.4,
-        color: new Color(css.getPropertyValue('--text-normal').trim() || '#ffffff'),
-        sizeAttenuation: true,
-      }),
-    );
-    this.scene.add(this.selection);
+    if (selected.length) {
+      const geometry = new BufferGeometry();
+      geometry.setAttribute('position', new Float32BufferAttribute(selected, 3));
+      this.selection = new Points(
+        geometry,
+        new PointsMaterial({
+          size: 16,
+          map: this.sprite!,
+          alphaTest: 0.4,
+          color: new Color(css.getPropertyValue('--text-normal').trim() || '#ffffff'),
+          sizeAttenuation: true,
+        }),
+      );
+      this.scene.add(this.selection);
+    }
     this.renderer.domElement.dataset.mode = 'galaxy';
     this.renderer.domElement.dataset.visibleCount = String(this.ids.length);
     this.renderer.domElement.dataset.drawnNodes = String(this.ids.length);

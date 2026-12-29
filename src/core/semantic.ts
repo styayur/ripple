@@ -175,7 +175,9 @@ export class LocalVectors implements VectorIndex {
         signal?.throwIfAborted();
         let dot = 0;
         for (let i = 0; i < needle.length; i++) dot += needle[i]! * vector[i]!;
-        if (dot > 0 && (!best || best.score < dot)) best = { id, score: Math.min(1, dot), offset };
+        // Rounding in normalized Float32 components can take a self-dot above one.
+        const score = Math.min(1, dot);
+        if (score > 0 && (!best || best.score < score)) best = { id, score, offset };
       }
       if (best) retain(hits, best, limit);
     }
