@@ -81,6 +81,7 @@ for (const [index, name] of archives.entries()) {
   }
   checksums.push(createHash('sha256').update(data).digest('hex') + '  ' + name);
 }
+await import('./check-boundaries.mjs');
 await import('./check-core.mjs');
 checksums.push(
   createHash('sha256')

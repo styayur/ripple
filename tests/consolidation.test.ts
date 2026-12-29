@@ -15,12 +15,36 @@ import {
 import { pack, unpack } from '../src/documents/transfer';
 import { canReuseRelations } from '../src/documents/relations';
 import { WorkspaceController } from '../src/workspace/workspace-controller';
+import { recoverBackup } from '../src/workspace/portable';
 
 const sources = [
   { id: 'd-a', path: 'A.md', text: '# Start\n[[#Start]] [[B#End]] [B](B.md) [[none]]' },
   { id: 'd-b', path: 'B.md', text: '# End\n#blue [[A]]' },
   { id: 'd-c', path: 'group/C.html', text: '<h1>Hi</h1><a href="../B.md">B</a>' },
 ];
+
+test('source-only recovery drops malformed state, unknown fields and grants, never invalid sources', () => {
+  const original = {
+    ...fresh('Original'),
+    mode: 'damaged',
+    bindings: [{ root: 'unsafe' }],
+    sources: sources.map((s) => ({ ...s, extra: 'discard' })),
+  };
+  const recovered = recoverBackup(original);
+  assert.deepEqual(recovered.sources, sources);
+  assert.notEqual(recovered.id, original.id);
+  assert.equal(recovered.revision, 0);
+  assert.deepEqual(recovered.bindings, []);
+  for (const invalid of [
+    { version: 17 },
+    { snapshot: {} },
+    { index: {} },
+    { sources: [...sources, sources[0]] },
+    { sources: [{ ...sources[1], path: '../bad.md' }] },
+  ]) {
+    assert.throws(() => recoverBackup({ ...original, ...invalid }));
+  }
+});
 test('warm validation checks mutated sources, self anchors, immutable rows and content budgets', () => {
   const input = structuredClone(sources);
   const a = buildCatalog(input);

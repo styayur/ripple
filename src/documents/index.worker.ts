@@ -5,7 +5,7 @@ import { emptyCatalog } from './model';
 import type { Catalog } from './model';
 import { adapters } from './adapters';
 import { analyzeGraph } from '../core/graph-algorithms';
-import { restore } from '../workspace/portable';
+import { recoverBackup, restore } from '../workspace/portable';
 import type { Workspace } from '../workspace/portable';
 import { reconcile } from './folders';
 import type { FolderSync } from './folders';
@@ -49,9 +49,20 @@ async function run(job: Job) {
   }
   if (job.backup) {
     if (job.backup.size > limits.total * 3) throw Error('Backup too large');
-    const value = restore(
-      JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await job.backup.arrayBuffer())),
+    const data: unknown = JSON.parse(
+      new TextDecoder('utf-8', { fatal: true }).decode(await job.backup.arrayBuffer()),
     );
+    let value: Workspace;
+    try {
+      value = restore(data);
+    } catch (error) {
+      try {
+        postMessage({ recovery: recoverBackup(data) });
+      } catch {
+        throw error;
+      }
+      return;
+    }
     workspace = {
       ...value,
       id: crypto.randomUUID(),

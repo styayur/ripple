@@ -210,6 +210,32 @@ export function restore(value: unknown): Workspace {
   }
   return w;
 }
+// Recovery is explicit. Do not retain settings, handle grants, derived data
+// or an identifier from a damaged backup, even when its sources are intact.
+export function recoverBackup(value: unknown): Workspace {
+  check(
+    isRecord(value) &&
+      value.format === 'ripple' &&
+      (value.version === 2 || value.version === 3) &&
+      !('snapshot' in value) &&
+      !('index' in value) &&
+      Array.isArray(value.sources) &&
+      value.sources.length > 0 &&
+      value.sources.length <= limits.files,
+  );
+  const workspace = fresh('Recovered');
+  workspace.sources = value.sources.map((s: unknown) => {
+    check(
+      isRecord(s) &&
+        typeof s.id === 'string' &&
+        typeof s.path === 'string' &&
+        typeof s.text === 'string',
+    );
+    return { id: s.id, path: s.path, text: s.text };
+  });
+  validateSources(workspace.sources);
+  return workspace;
+}
 export function capture(w: Workspace, c: WorkspaceController): Workspace {
   const cameras: Workspace['cameras'] = {};
   for (const [mode, view] of c.views) if (view.initialized) cameras[mode] = { ...view.camera };

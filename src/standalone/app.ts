@@ -141,7 +141,7 @@ async function index(job: Job, drop?: DataTransfer, activate = false, folder?: R
     abort.signal.throwIfAborted();
     const reuse =
       !!retained && job.previous === catalog && job.workspace.id === w.id && !job.backup;
-    const result = await new Promise<Result>((resolve, reject) => {
+    const result = await new Promise<Result | { recovery: typeof w }>((resolve, reject) => {
       if (!reuse) discardWorker();
       worker = retained ?? new Worker('./indexer.js');
       retained = undefined;
@@ -242,6 +242,26 @@ async function index(job: Job, drop?: DataTransfer, activate = false, folder?: R
         worker = undefined;
       }
     };
+    if ('recovery' in result) {
+      abort.signal.throwIfAborted();
+      loading.close();
+      dialog(t('Damaged workspace backup', '工作区备份已损坏'));
+      popup.append(
+        el(
+          'p',
+          t(
+            'The documents passed validation. Recover a separate copy without view settings or folder access.',
+            '原文已通过校验。可恢复到独立副本，不保留视图设置或目录权限。',
+          ),
+        ),
+        button(
+          t('Recover sources in a new workspace', '将原文恢复到新工作区'),
+          () => void index({ workspace: result.recovery }),
+          'refresh',
+        ),
+      );
+      return;
+    }
     if ('unchanged' in result) {
       // An identical import on a replacement worker returned before caching.
       if (reuse) keep();
