@@ -2,7 +2,9 @@ import { WorkspaceController } from '../workspace/workspace-controller';
 import { createRenderer } from '../workspace/view-registry';
 import { VIEW_MODES } from '../core/graph-model';
 import type { GraphRenderer } from '../renderers/renderer-interface';
-import type { Job, Result } from '../documents/index.worker';
+import { unpack } from '../documents/transfer';
+import type { Result } from '../documents/transfer';
+import type { Job } from '../documents/index.worker';
 import { emptyCatalog } from '../documents/model';
 import { safePath } from '../documents/import';
 import type { Input } from '../documents/import';
@@ -137,9 +139,9 @@ async function index(job: Job, drop?: DataTransfer, activate = false, folder?: R
     )
       throw Error(t('No supported files', '没有可导入的文档'));
     abort.signal.throwIfAborted();
+    const reuse =
+      !!retained && job.previous === catalog && job.workspace.id === w.id && !job.backup;
     const result = await new Promise<Result>((resolve, reject) => {
-      const reuse =
-        !!retained && job.previous === catalog && job.workspace.id === w.id && !job.backup;
       if (!reuse) discardWorker();
       worker = retained ?? new Worker('./indexer.js');
       retained = undefined;
@@ -148,7 +150,16 @@ async function index(job: Job, drop?: DataTransfer, activate = false, folder?: R
         event.preventDefault();
         reject(Error(t('Index worker unavailable', '索引线程不可用')));
       };
+      worker.onmessageerror = () => reject(Error(t('Invalid index response', '索引响应无效')));
       worker.onmessage = ({ data }) => {
+        if (data.packed) {
+          try {
+            resolve(unpack(data));
+          } catch (error) {
+            reject(error);
+          }
+          return;
+        }
         if (data.patch) {
           const docs = new Map(catalog.docs),
             refs = new Map(catalog.refs);
@@ -162,7 +173,9 @@ async function index(job: Job, drop?: DataTransfer, activate = false, folder?: R
           const sources = w.sources.map((s) => {
             const item = changed.get(s.id);
             changed.delete(s.id);
-            return item ?? s;
+            // A changed heading also invalidates its referring rows. Their
+            // source bytes need no write when only the diagnostics changed.
+            return item && (item.path !== s.path || item.text !== s.text) ? item : s;
           });
           sources.push(...changed.values());
           const replacements = new Map<string, (typeof catalog.snapshot.nodes)[number]>(
@@ -223,13 +236,15 @@ async function index(job: Job, drop?: DataTransfer, activate = false, folder?: R
     const keep = () => {
       if (worker && w.sources.length >= 1000) {
         worker.onmessage = null;
+        worker.onmessageerror = null;
         worker.onerror = () => discardWorker();
         retained = worker;
         worker = undefined;
       }
     };
     if ('unchanged' in result) {
-      keep();
+      // An identical import on a replacement worker returned before caching.
+      if (reuse) keep();
       notice(t('Already imported', '已导入') + ' · ' + result.unchanged);
       return true;
     }
@@ -251,7 +266,11 @@ async function index(job: Job, drop?: DataTransfer, activate = false, folder?: R
     cancel.disabled = true;
     loading.oncancel = (e) => e.preventDefault();
     if (store) {
-      await store.change(normalized, activate ? 'activate' : 'replace');
+      await store.change(
+        normalized,
+        activate ? 'activate' : 'replace',
+        stable && w.id === normalized.id ? w.sources : undefined,
+      );
       if (!activate) normalized.revision++;
     }
     if (stable) controller.update(result.catalog.snapshot, result.analysis);
@@ -903,7 +922,7 @@ function exportGraph() {
   );
 }
 function help() {
-  dialog('Ripple · 0.4.0');
+  dialog('Ripple · 0.4.1');
   const space = el('p');
   popup.append(
     el(
@@ -1398,17 +1417,21 @@ function inspect(anchor?: string) {
     );
 }
 let results: string[] = [];
+let lastVisible: typeof c.visible.ids | undefined;
 function list() {
   const files = $('files');
   files.replaceChildren();
-  results = c.visible.scores
-    .filter((s) => c.visible.ids.has(s.id))
-    .sort(
-      (a, b) =>
-        b.total - a.total ||
-        catalog.docs.get(a.id)!.path.localeCompare(catalog.docs.get(b.id)!.path),
-    )
-    .map((s) => s.id);
+  if (lastVisible !== c.visible.ids) {
+    lastVisible = c.visible.ids;
+    results = c.visible.scores
+      .filter((s) => c.visible.ids.has(s.id))
+      .sort(
+        (a, b) =>
+          b.total - a.total ||
+          catalog.docs.get(a.id)!.path.localeCompare(catalog.docs.get(b.id)!.path),
+      )
+      .map((s) => s.id);
+  }
   if (page * 200 >= results.length) page = 0;
   if (!results.length) {
     files.append(el('p', t('No documents in view', '当前视图没有文档')));

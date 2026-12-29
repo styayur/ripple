@@ -140,3 +140,40 @@ export function hybrid(
     }
   return { ...catalog, topologyChanged: true, snapshot: { ...catalog.snapshot, edges } };
 }
+
+// A stable explicit graph can still have different evidence or weight. Check
+// only rows invalidated by parsing, link resolution or the ordered body budget.
+export function canReuseRelations(old: Catalog, next: Catalog, before: Settings, after: Settings) {
+  if (
+    next.topologyChanged ||
+    before.inferred !== after.inferred ||
+    before.body !== after.body ||
+    JSON.stringify(before.weights) !== JSON.stringify(after.weights)
+  )
+    return false;
+  const weighted = before.weights.wiki !== before.weights.markdown;
+  if (!weighted && !before.inferred) return true;
+  for (const id of next.affected) {
+    const a = old.docs.get(id),
+      b = next.docs.get(id);
+    if (!a || !b) return false;
+    if (
+      weighted &&
+      (a.links.length !== b.links.length ||
+        a.links.some(
+          (l, i) =>
+            l.format !== b.links[i]!.format ||
+            old.refs.get(id)![i]!.id !== next.refs.get(id)![i]!.id,
+        ))
+    )
+      return false;
+    if (
+      before.inferred &&
+      (JSON.stringify(a.tags) !== JSON.stringify(b.tags) ||
+        JSON.stringify(a.metadata) !== JSON.stringify(b.metadata) ||
+        before.body)
+    )
+      return false;
+  }
+  return true;
+}

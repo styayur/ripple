@@ -1,4 +1,5 @@
 import {
+  BufferAttribute,
   BufferGeometry,
   CanvasTexture,
   Color,
@@ -196,23 +197,18 @@ export class GalaxyGraphRenderer implements GraphRenderer {
         const custom = this.controller.colors.get(id);
         const key =
           custom ?? String(hashId(this.controller.analysis.communities.get(id) ?? id) % 360);
-        const color =
-          palette.get(key) ??
-          (custom
-            ? new Color(custom)
-            : new Color().setHSL(
-                (hashId(this.controller.analysis.communities.get(id) ?? id) % 360) / 360,
-                0.5,
-                0.65,
-              ));
-        palette.set(key, color);
+        let color = palette.get(key);
+        if (!color) {
+          color = custom ? new Color(custom) : new Color().setHSL(Number(key) / 360, 0.5, 0.65);
+          palette.set(key, color);
+        }
         colors[i++] = color.r;
         colors[i++] = color.g;
         colors[i++] = color.b;
       }
       const geometry = new BufferGeometry();
-      geometry.setAttribute('position', new Float32BufferAttribute(coordinates, 3));
-      geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
+      geometry.setAttribute('position', new BufferAttribute(coordinates, 3));
+      geometry.setAttribute('color', new BufferAttribute(colors, 3));
       geometry.computeBoundingSphere();
       this.points = new Points(
         geometry,
@@ -225,16 +221,22 @@ export class GalaxyGraphRenderer implements GraphRenderer {
         }),
       );
       this.scene.add(this.points);
-      const links: number[] = [];
-      const edgeBudget = this.ids.length > 10_000 ? 5_000 : 100_000;
-      for (const edge of this.controller.visible.edges.slice(0, edgeBudget)) {
-        for (const id of [edge.source, edge.target]) {
-          const p = this.state.positions.get(id)!;
-          links.push(p.x, p.y, p.z);
-        }
+      const edges = this.controller.visible.edges;
+      const count = Math.min(edges.length, this.ids.length > 10_000 ? 5000 : 100000);
+      const links = new Float32Array(count * 6);
+      for (let j = 0; j < count; j++) {
+        const e = edges[j]!,
+          a = this.state.positions.get(e.source)!,
+          b = this.state.positions.get(e.target)!;
+        links[6 * j] = a.x;
+        links[6 * j + 1] = a.y;
+        links[6 * j + 2] = a.z;
+        links[6 * j + 3] = b.x;
+        links[6 * j + 4] = b.y;
+        links[6 * j + 5] = b.z;
       }
       const lineGeometry = new BufferGeometry();
-      lineGeometry.setAttribute('position', new Float32BufferAttribute(links, 3));
+      lineGeometry.setAttribute('position', new BufferAttribute(links, 3));
       this.lines = new LineSegments(
         lineGeometry,
         new LineBasicMaterial({ color: 0x7d95a8, transparent: true, opacity: 0.18 }),
@@ -256,7 +258,11 @@ export class GalaxyGraphRenderer implements GraphRenderer {
     }
     if (this.controller.selected.size) {
       const segments: number[] = [];
-      for (const edge of this.controller.visible.edges) {
+      const candidates =
+        this.controller.selected.size === 1 && !this.controller.route.size
+          ? this.controller.connections(this.controller.selected.values().next().value!)
+          : this.controller.visible.edges;
+      for (const edge of candidates) {
         if (segments.length >= 30000) break;
         if (
           this.controller.selected.has(edge.source) ||
@@ -386,8 +392,19 @@ export class GalaxyGraphRenderer implements GraphRenderer {
     this.clearObjects();
     this.sprite?.dispose();
     this.renderer?.dispose();
-    this.renderer?.forceContextLoss();
+    try {
+      this.renderer?.forceContextLoss();
+    } catch {
+      this.events.notice(
+        'WebGL context release failed. Close this tab to release remaining graphics resources.',
+      );
+    }
     this.renderer?.domElement.remove();
     this.renderer = undefined;
+    this.cleanup.length = 0;
+    this.ids = [];
+    this.visibleIdentity = undefined;
+    this.sprite = undefined;
+    this.controls = undefined;
   }
 }

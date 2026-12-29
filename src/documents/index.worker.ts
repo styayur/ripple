@@ -18,23 +18,27 @@ export interface Job {
   backup?: Blob;
   collection?: File;
 }
-export type Result = {
-  diff?: ReturnType<typeof reconcile>['diff'];
-  workspace: Workspace;
-  catalog: Catalog;
-  analysis: ReturnType<typeof analyzeGraph>;
-};
+import { pack } from './transfer';
+import type { Result } from './transfer';
 import { readSources, diagnostic } from './exchange';
-import { hybrid } from './relations';
+import { hybrid, canReuseRelations } from './relations';
 let raw: Catalog | undefined;
 let cached: Result | undefined;
 async function run(job: Job) {
+  const start = performance.now();
   if (job.reuse) {
     if (!cached || cached.workspace.id !== job.workspace.id) throw Error('Cold index');
     job.previous = raw ?? cached.catalog;
     if (job.files) job.workspace.sources = cached.workspace.sources;
   }
-  const progress = (done: number, total: number) => postMessage({ done, total });
+  let last = 0;
+  const progress = (done: number, total: number) => {
+    const now = performance.now();
+    if (done === total || now - last >= 50) {
+      postMessage({ done, total });
+      last = now;
+    }
+  };
   let workspace = job.workspace;
   if (job.collection) {
     if (job.collection.size > limits.total * 6) throw Error('Collection too large');
@@ -85,6 +89,7 @@ async function run(job: Job) {
     }
     workspace.sources = mergeFiles(workspace.sources, incoming.files);
   }
+  const imported = performance.now();
   const { exclude, body } = workspace.settings;
   const base = buildCatalog(
     workspace.sources,
@@ -93,11 +98,19 @@ async function run(job: Job) {
     body,
     progress,
   );
-  const catalog = hybrid(base, workspace.settings);
-  const lastRaw = raw;
+  const reuseRelations =
+    job.reuse &&
+    cached &&
+    raw &&
+    canReuseRelations(raw, base, cached.workspace.settings, workspace.settings);
+  const catalog =
+    reuseRelations && cached && raw !== cached.catalog
+      ? { ...base, snapshot: { ...base.snapshot, edges: cached.catalog.snapshot.edges } }
+      : hybrid(base, workspace.settings);
+  const indexed = performance.now();
   raw = base;
   catalog.duplicates = duplicates;
-  const same = job.reuse && lastRaw === cached?.catalog && !catalog.topologyChanged && cached;
+  const same = reuseRelations && cached;
   const analysis = same ? same.analysis : analyzeGraph(catalog.snapshot);
   cached = { workspace, catalog, analysis, ...(diff ? { diff } : {}) };
   if (same && job.files && !job.sync && catalog.affected.length < 1000) {
@@ -114,7 +127,27 @@ async function run(job: Job) {
       revision: catalog.snapshot.revision,
       updatedAt: catalog.snapshot.updatedAt,
     });
-  } else postMessage(cached);
+  } else {
+    const analyzed = performance.now();
+    const phases = {
+      importMs: imported - start,
+      indexMs: indexed - imported,
+      analysisMs: analyzed - indexed,
+    };
+    if (
+      workspace.sources.length >= 1000 &&
+      workspace.sources.length === catalog.docs.size &&
+      !workspace.settings.inferred
+    ) {
+      const { value, transfer } = pack(cached);
+      (
+        globalThis as unknown as { postMessage: (value: unknown, transfer: Transferable[]) => void }
+      ).postMessage(
+        { ...value, phases: { ...phases, packMs: performance.now() - analyzed } },
+        transfer,
+      );
+    } else postMessage({ ...cached, phases });
+  }
 }
 globalThis.onmessage = (event: MessageEvent<Job | { preview: string; path: string }>) => {
   try {

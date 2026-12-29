@@ -1,5 +1,6 @@
 // A separate transparent point layer avoids synchronously reading back pending edge strokes.
 export class Overview {
+  private spans: number[][] = [];
   private readonly pixels: Uint32Array;
   private readonly layer: CanvasRenderingContext2D;
   private readonly image: ImageData;
@@ -33,10 +34,14 @@ export class Overview {
     const radius = Math.max(1, Math.round(this.scale * r)),
       cx = Math.round(x * this.scale),
       cy = Math.round(y * this.scale);
+    // All points of the same integer radius have identical scanline spans.
+    const spans = (this.spans[radius] ??= Array.from({ length: radius * 2 }, (_, i) =>
+      Math.round(Math.sqrt(radius * radius - (i - radius + 0.5) ** 2)),
+    ));
     for (let dy = -radius; dy < radius; dy++) {
       const row = cy + dy;
       if (row < 0 || row >= this.height) continue;
-      const half = square ? radius : Math.round(Math.sqrt(radius * radius - (dy + 0.5) ** 2));
+      const half = square ? radius : spans[dy + radius]!;
       const end = row * this.width + Math.min(this.width, cx + half);
       for (let i = row * this.width + Math.max(0, cx - half); i < end; i++) this.pixels[i] = ink;
     }

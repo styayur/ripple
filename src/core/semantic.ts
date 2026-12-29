@@ -1,4 +1,4 @@
-import { fingerprint } from '../documents/dependencies';
+import { fingerprint } from './fingerprint';
 import { hashId } from './graph-algorithms';
 import { normalizeText } from './query-parser';
 

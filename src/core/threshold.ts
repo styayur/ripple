@@ -4,9 +4,8 @@ export function thresholdIds(scores: readonly Score[], percent: number): Readonl
   if (!Number.isFinite(percent) || percent < 0 || percent > 100) {
     throw new Error('Threshold must be between 0 and 100.');
   }
-  return new Set(
-    scores
-      .filter((score) => !score.excluded && score.total >= percent / 100)
-      .map((score) => score.id),
-  );
+  const result = new Set<string>();
+  for (const score of scores)
+    if (!score.excluded && score.total >= percent / 100) result.add(score.id);
+  return result;
 }

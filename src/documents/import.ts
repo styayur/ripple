@@ -163,6 +163,17 @@ export async function importFiles(inputs: Input[], progress: Progress = () => {}
 }
 
 const encoder = new TextEncoder();
+const scratch = new Uint8Array(8192);
+export function textBytes(text: string) {
+  if (typeof text !== 'string' || text.includes('\0')) throw Error('Invalid or duplicate document');
+  if (text.length > limits.file) throw Error('Document size limit');
+  const bytes =
+    text.length <= scratch.length / 3
+      ? encoder.encodeInto(text, scratch).written
+      : encoder.encode(text).length;
+  if (bytes > limits.file) throw Error('Document size limit');
+  return bytes;
+}
 export function validateSources(
   items: Source[],
   known?: ReadonlyMap<string, Source & { bytes: number }>,
@@ -171,28 +182,31 @@ export function validateSources(
   const ids = new Set(),
     paths = new Set();
   let total = 0;
+  const lengths = new Uint32Array(items.length);
+  let i = 0;
   for (const { path, id, text } of items) {
     if (
       typeof path !== 'string' ||
       safePath(path) !== path ||
       !markdown.test(path) ||
       paths.has(path) ||
-      typeof text !== 'string' ||
-      text.includes('\0') ||
       typeof id !== 'string' ||
       !/^d-[a-zA-Z0-9-]{1,64}$/.test(id) ||
       ids.has(id)
     )
       throw Error('Invalid or duplicate document');
     const old = known?.get(id);
-    const bytes = old?.text === text ? old.bytes : encoder.encode(text).length;
+    const bytes = old && old.text === text ? old.bytes : textBytes(text);
+    lengths[i++] = bytes;
     if (bytes > limits.file || (total += bytes) > limits.total) throw Error('Document size limit');
     ids.add(id);
     paths.add(path);
   }
+  return lengths;
 }
 export function mergeFiles(previous: Source[], files: Map<string, string>) {
-  const map = new Map(previous.map((source) => [source.path, source]));
+  const map = new Map<string, Source>();
+  for (const source of previous) map.set(source.path, source);
   for (const [path, text] of files)
     map.set(path, { path, text, id: map.get(path)?.id ?? 'd-' + crypto.randomUUID() });
   return [...map.values()];

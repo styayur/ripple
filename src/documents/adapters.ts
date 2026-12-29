@@ -8,7 +8,8 @@ export interface DocumentAdapter {
   extract(bytes: Uint8Array): string | Promise<string>;
   parse(text: string, preview: boolean): Parsed;
 }
-const text = (bytes: Uint8Array) => new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+const decoder = new TextDecoder('utf-8', { fatal: true });
+const text = (bytes: Uint8Array) => decoder.decode(bytes);
 function plain(body: string, preview: boolean): Parsed {
   return {
     title: '',

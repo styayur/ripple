@@ -1,4 +1,5 @@
 import { fresh, restore } from '../workspace/portable';
+import type { Source } from '../documents/import';
 import type { Workspace } from '../workspace/portable';
 
 function request<T>(req: IDBRequest<T>) {
@@ -7,7 +8,33 @@ function request<T>(req: IDBRequest<T>) {
     req.onerror = () => reject(req.error);
   });
 }
+const batchSize = 512;
+const blocks = (id: string) => IDBKeyRange.bound([id], [id, []]);
+// Older workspaces and small imports have one source array at the string key.
+// Large collections use a header and ordered [workspace, batch] keys in the
+// same store. Read the header and all batches in one consistent transaction.
+async function readSources(tx: IDBTransaction, id: string): Promise<Source[]> {
+  const files = tx.objectStore('sources');
+  const [header, batches] = await Promise.all([
+    request(files.get(id)),
+    request(files.getAll(blocks(id))),
+  ]);
+  if (Array.isArray(header) && !batches.length) return header;
+  if (
+    header?.batchSize !== batchSize ||
+    !Number.isSafeInteger(header.count) ||
+    header.count < 1 ||
+    batches.length !== Math.ceil(header.count / batchSize) ||
+    batches.some(
+      (batch, i) =>
+        !Array.isArray(batch) || batch.length !== Math.min(batchSize, header.count - i * batchSize),
+    )
+  )
+    throw Error('Incomplete workspace sources');
+  return batches.flat();
+}
 interface Entry {
+  batched?: boolean;
   id: string;
   name: string;
   revision: number;
@@ -15,7 +42,9 @@ interface Entry {
 export class LocalStore {
   private constructor(private db: IDBDatabase) {}
   static async open() {
-    const req = indexedDB.open('ripple-markdown', 2);
+    // Fence older writers before the first batched replacement. No eager
+    // conversion, so an upgrade cannot strand a partially copied library.
+    const req = indexedDB.open('ripple-markdown', 3);
     req.onupgradeneeded = () => {
       for (const name of ['list', 'state', 'sources', 'active', 'handles'])
         if (!req.result.objectStoreNames.contains(name)) req.result.createObjectStore(name);
@@ -61,7 +90,7 @@ export class LocalStore {
     return done;
   }
   async recover(id: string) {
-    const sources = await request(this.db.transaction('sources').objectStore('sources').get(id));
+    const sources = await readSources(this.db.transaction('sources'), id);
     const candidate = fresh('Recovered');
     return restore({ ...candidate, sources });
   }
@@ -69,7 +98,7 @@ export class LocalStore {
     const tx = this.db.transaction(['state', 'sources', 'list']);
     const [state, sources, entry] = await Promise.all([
       request(tx.objectStore('state').get(id)),
-      request(tx.objectStore('sources').get(id)),
+      readSources(tx, id),
       request(tx.objectStore('list').get(id)),
     ]);
     const w = restore({ ...state, sources });
@@ -77,7 +106,11 @@ export class LocalStore {
       throw Error('Invalid workspace identity');
     return w;
   }
-  change(w: Workspace, action: 'save' | 'replace' | 'delete' | 'activate') {
+  change(
+    w: Workspace,
+    action: 'save' | 'replace' | 'delete' | 'activate',
+    previous?: readonly Source[],
+  ) {
     return new Promise<void>((resolve, reject) => {
       const tx = this.db.transaction(
         ['list', 'state', 'sources', 'active', 'handles'],
@@ -115,6 +148,7 @@ export class LocalStore {
             list.delete(w.id);
             state.delete(w.id);
             files.delete(w.id);
+            files.delete(blocks(w.id));
             tx.objectStore('handles').delete(IDBKeyRange.bound([w.id], [w.id, []]));
             const selected = active.get('id');
             selected.onsuccess = () => {
@@ -124,10 +158,24 @@ export class LocalStore {
           }
           const { sources, ...metadata } = w;
           metadata.revision++;
-          list.put({ id: w.id, name: w.name, revision: metadata.revision }, w.id);
+          const batched = action === 'replace' ? sources.length >= 1000 : !!current?.batched;
+          list.put({ id: w.id, name: w.name, revision: metadata.revision, batched }, w.id);
           state.put(metadata, w.id);
           active.put(w.id, 'id');
-          if (action === 'replace') files.put(sources, w.id);
+          if (action === 'replace') {
+            const patch = batched && current?.batched && previous?.length === sources.length;
+            if (!patch) files.delete(blocks(w.id));
+            if (!batched) files.put(sources, w.id);
+            else {
+              files.put({ batchSize, count: sources.length }, w.id);
+              for (let i = 0; i < sources.length; i += batchSize) {
+                const end = Math.min(sources.length, i + batchSize);
+                let j = i;
+                if (patch) while (j < end && previous![j] === sources[j]) j++;
+                if (j < end) files.put(sources.slice(i, end), [w.id, i / batchSize]);
+              }
+            }
+          }
         } catch (error) {
           failure = error;
           try {
