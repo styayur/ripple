@@ -19,6 +19,7 @@ export const MODE_NAMES: Record<ViewMode, string> = {
 export class RippleWorkspaceView extends ItemView {
   private renderer: GraphRenderer | undefined;
   private renderedMode: ViewMode | undefined;
+  private largeCanvas = false;
   private query!: HTMLInputElement;
   private threshold!: HTMLInputElement;
   private modeSelect!: HTMLSelectElement;
@@ -192,7 +193,15 @@ export class RippleWorkspaceView extends ItemView {
     this.count.setText(
       `${controller.visible.ids.size} / ${controller.snapshot.nodes.length} nodes · ${controller.visible.edges.length} visible links · revision ${controller.snapshot.revision}`,
     );
-    if (this.renderedMode !== controller.mode && this.failureMode !== controller.mode) {
+    // The host mounts before its first catalog arrives. A context cannot
+    // change its backing-store preference after getContext(). Recreate it
+    // once when the graph grows past the large-Canvas threshold.
+    const large = controller.snapshot.nodes.length >= 1000;
+    const promote = controller.mode !== 'galaxy' && large && !this.largeCanvas;
+    if (
+      (this.renderedMode !== controller.mode || promote) &&
+      this.failureMode !== controller.mode
+    ) {
       this.renderer?.dispose();
       this.renderer = undefined;
       this.stage.empty();
@@ -206,6 +215,7 @@ export class RippleWorkspaceView extends ItemView {
         this.renderer = renderer;
         renderer.mount(this.stage);
         this.renderedMode = controller.mode;
+        this.largeCanvas = large;
         this.error.empty();
         this.failureMode = undefined;
       } catch (error) {
