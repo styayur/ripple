@@ -112,6 +112,34 @@ with sync_playwright() as p:
     checks.append('View remount, empty Vault and plugin disposal release events/canvas resources')
     assert not errors, errors
     page.close()
+    growth = browser.new_page(viewport={"width": 1440, "height": 1000})
+    growth.on("pageerror", lambda error: errors.append(str(error)))
+    growth.goto((output / "index.html").as_uri())
+    growth.wait_for_load_state("networkidle")
+    growth.get_by_role("combobox", name="Graph mode").select_option("dense")
+    for count in (999, 1000, 1001, 500, 1100):
+        growth.evaluate("n=>rippleFixture.loadSynthetic(n)", count)
+        expect(growth.locator("[role=status]")).to_contain_text(f"{count} / {count}")
+        growth.locator(f'canvas[data-mode=dense][data-visible-count="{count}"][data-draw-ms]').wait_for()
+        if count == 999:
+            growth.evaluate("""()=>{
+                const c = rippleFixture.controller, id = c.snapshot.nodes[0].id;
+                c.select(id);
+                window.selectionBeforeGrowth = {id, point:c.views.get('dense').positions.get(id)};
+            }""")
+        assert growth.evaluate("""expected=>{
+            const c = rippleFixture.controller, {id,point} = window.selectionBeforeGrowth;
+            const surface = document.querySelector('canvas');
+            return c.selected.size === 1 && c.selected.has(id) &&
+              c.views.get('dense').positions.get(id) === point &&
+              c.views.get('dense').positions.size === c.snapshot.nodes.length &&
+              document.querySelectorAll('canvas').length === 1 &&
+              surface.getContext('2d').getContextAttributes().willReadFrequently === expected;
+        }""", count != 999)
+    growth.evaluate("rippleFixture.shutdown()")
+    expect(growth.locator("canvas")).to_have_count(0)
+    growth.close()
+    checks.append("A growing mock host renews its Canvas backing store and retains selection and positions")
     failure = browser.new_page(viewport={'width': 1200, 'height': 900})
     failure.add_init_script('const original = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function(kind,...args){if(String(kind).startsWith("webgl"))return null;return original.call(this,kind,...args)}')
     failure.goto((output / 'index.html').as_uri())

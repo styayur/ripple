@@ -36,8 +36,22 @@ def click(page, name):
     page.get_by_role("button", name=name, exact=True).first.click()
 
 def canvas(page, mode, n):
-    page.locator(f'canvas[data-mode="{mode}"][data-visible-count="{n}"][data-draw-ms]').wait_for()
-    expect(page.locator("canvas")).to_have_count(1)
+    # Returning element handles during a long run can root detached canvases
+    # in the browser inspector. Keep the exact selector and visibility checks
+    # in the page and return only the boolean result.
+    target = f'canvas[data-mode="{mode}"][data-visible-count="{n}"][data-draw-ms]'
+    deadline = time.monotonic() + 45
+    while time.monotonic() < deadline:
+        if page.evaluate("""selector => {
+            const canvas = document.querySelector(selector);
+            if (!canvas || document.querySelectorAll('canvas').length !== 1) return false;
+            const rect = canvas.getBoundingClientRect();
+            return canvas.checkVisibility({visibilityProperty:true}) &&
+                getComputedStyle(canvas).visibility === 'visible' && rect.width > 0 && rect.height > 0;
+        }""", target):
+            return
+        page.wait_for_timeout(20)
+    raise AssertionError(f"Expected one visible, drawn canvas matching {target}")
 
 def upload(page, path, data, selector="#documents"):
     page.locator(selector).set_input_files(dict(name=path, mimeType="application/octet-stream", buffer=data))
