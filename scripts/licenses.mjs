@@ -28,7 +28,9 @@ for (const [path, item] of Object.entries(lock.packages)) {
   if (!path) continue;
   if (!item.integrity || !item.license || !item.version)
     throw new Error(`Missing locked provenance: ${path}`);
-  checkExpression(item.license);
+  // markdown-it CLI only. argparse 3.0.5 ships PSF v2, absent from browser inputs.
+  if (!(path === 'node_modules/argparse' && item.version === '3.0.5' && item.license === 'PSF-2.0'))
+    checkExpression(item.license);
   let installed = true;
   let texts = [];
   try {

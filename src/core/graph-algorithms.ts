@@ -16,7 +16,10 @@ export function analyzeGraph(graph: GraphData): GraphAnalysis {
   }
   const ids = [...adjacency.keys()].sort();
   const communities = new Map(
-    ids.map((id) => [id, id.includes('/') ? id.slice(0, id.lastIndexOf('/')) : id]),
+    graph.nodes.map(({ id, path = id }) => [
+      id,
+      path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : id,
+    ]),
   );
   // Bounded deterministic label propagation; not Louvain/modularity optimization.
   for (let pass = 0; pass < 8; pass++) {

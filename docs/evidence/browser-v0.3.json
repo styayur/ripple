@@ -1,0 +1,40 @@
+{
+  "environment": "Windows",
+  "browsers": {
+    "web": "153.0.8010.12",
+    "extension": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/153.0.0.0 Safari/537.36",
+    "firefox": "155.0"
+  },
+  "site": "loopback",
+  "passed": 27,
+  "checks": [
+    "Web \u00b7 offline sample, selection, pin and fit",
+    "Web \u00b7 safe reader, inline navigation, multiple selection and path",
+    "Web \u00b7 Unicode-capable search, strict filter, rollback and keyboard",
+    "Web \u00b7 four modes, shared selection, WebGL context loss and recovery",
+    "Web \u00b7 reload restores theme, mode, pin and workspace",
+    "Web \u00b7 multi-file, Chinese path, inert HTML, duplicate and incremental update",
+    "Web \u00b7 backup, failed migration rollback and workspace switching",
+    "Web \u00b7 deletion removes source, index and metadata",
+    "Web \u00b7 ZIP, corrupt ZIP, invalid UTF-8, recursive folder, drop",
+    "Web \u00b7 aborted IndexedDB transaction leaves previous documents",
+    "Web \u00b7 worker error, transactional recovery and repeated teardown",
+    "Web \u00b7 cancel with work outstanding",
+    "Web \u00b7 narrow Chinese UI",
+    "Web \u00b7 offline reload and second workspace from IndexedDB",
+    "MV3 \u00b7 installed archive, dedicated page and background worker",
+    "MV3 \u00b7 offline sample, selection, pin and fit",
+    "MV3 \u00b7 safe reader, inline navigation, multiple selection and path",
+    "MV3 \u00b7 Unicode-capable search, strict filter, rollback and keyboard",
+    "MV3 \u00b7 four modes, shared selection, WebGL context loss and recovery",
+    "MV3 \u00b7 reload restores theme, mode, pin and workspace",
+    "MV3 \u00b7 multi-file, Chinese path, inert HTML, duplicate and incremental update",
+    "MV3 \u00b7 backup, failed migration rollback and workspace switching",
+    "MV3 \u00b7 deletion removes source, index and metadata",
+    "MV3 \u00b7 registered side panel searches active workspace",
+    "MV3 \u00b7 stopped service worker wakes on panel message and opens tab",
+    "MV3 \u00b7 cold browser restart with same persistent profile",
+    "Firefox \u00b7 sample, Canvas, reload"
+  ],
+  "chromeSha256": "8e7ff27b4062b6d1375468d8fee1bff5f16bae9e727545ccf063476d94091c80"
+}

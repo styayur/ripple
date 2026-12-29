@@ -1,5 +1,6 @@
 import {
   BufferGeometry,
+  CanvasTexture,
   Color,
   Float32BufferAttribute,
   LineBasicMaterial,
@@ -28,6 +29,8 @@ export class GalaxyGraphRenderer implements GraphRenderer {
   private points: Points<BufferGeometry, PointsMaterial> | undefined;
   private lines: LineSegments<BufferGeometry, LineBasicMaterial> | undefined;
   private selection: Points<BufferGeometry, PointsMaterial> | undefined;
+  private sprite: CanvasTexture | undefined;
+  private highlights: LineSegments<BufferGeometry, LineBasicMaterial> | undefined;
   private ids: readonly string[] = [];
   private revision = -1;
   private visibleIdentity: ReadonlySet<string> | undefined;
@@ -44,14 +47,15 @@ export class GalaxyGraphRenderer implements GraphRenderer {
   }
   mount(container: HTMLElement): void {
     const contextStarted = performance.now();
-    const canvas = container.createEl('canvas', {
-      cls: 'ripple-canvas ripple-galaxy',
-      attr: {
-        tabindex: '0',
-        'aria-label':
-          'Galaxy 3D graph. Drag to orbit, right drag to pan, wheel to zoom. Use toolbar and node list for keyboard navigation.',
-      },
-    });
+    const canvas = container.ownerDocument.createElement('canvas');
+    canvas.className = 'ripple-canvas ripple-galaxy';
+    canvas.tabIndex = 0;
+    canvas.setAttribute(
+      'aria-label',
+      this.events.label ??
+        'Galaxy 3D graph. Drag to orbit, right drag to pan, wheel to zoom. Use toolbar and node list for keyboard navigation.',
+    );
+    container.append(canvas);
     try {
       this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: false });
     } catch {
@@ -62,6 +66,17 @@ export class GalaxyGraphRenderer implements GraphRenderer {
       Math.min(2, canvas.ownerDocument.defaultView?.devicePixelRatio ?? 1),
     );
     canvas.dataset.contextMs = (performance.now() - contextStarted).toFixed(2);
+    const point = canvas.ownerDocument.createElement('canvas');
+    point.width = point.height = 32;
+    const brush = point.getContext('2d')!;
+    brush.fillStyle = '#fff';
+    brush.arc(16, 16, 15, 0, 2 * Math.PI);
+    brush.fill();
+    this.sprite = new CanvasTexture(point);
+    const box = container.getBoundingClientRect();
+    this.camera.aspect = Math.max(1, box.width) / Math.max(1, box.height);
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(Math.max(1, box.width), Math.max(1, box.height), false);
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = false;
     this.controls.minDistance = 5;
@@ -110,10 +125,26 @@ export class GalaxyGraphRenderer implements GraphRenderer {
     canvas.addEventListener('pointerdown', pointerDown);
     canvas.addEventListener('pointerup', pointerUp);
     canvas.addEventListener('webglcontextlost', lost);
+    const keys = (event: KeyboardEvent) => {
+      if (event.key === '0') this.fit();
+      else if (['+', '=', '-'].includes(event.key)) this.zoom(event.key === '-' ? 0.8 : 1.25);
+      else if (event.key.startsWith('Arrow') && this.controls) {
+        const horizontal = event.key === 'ArrowLeft' || event.key === 'ArrowRight';
+        const amount = (event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? 1 : -1) * 0.13;
+        this.camera.position
+          .sub(this.controls.target)
+          .applyAxisAngle(new Vector3(horizontal ? 0 : 1, horizontal ? 1 : 0, 0), amount)
+          .add(this.controls.target);
+        this.controls.update();
+      } else return;
+      event.preventDefault();
+    };
+    canvas.addEventListener('keydown', keys);
     this.cleanup.push(() => {
       canvas.removeEventListener('pointerdown', pointerDown);
       canvas.removeEventListener('pointerup', pointerUp);
       canvas.removeEventListener('webglcontextlost', lost);
+      canvas.removeEventListener('keydown', keys);
     });
     this.resize = new ResizeObserver(() => {
       const box = container.getBoundingClientRect();
@@ -158,11 +189,14 @@ export class GalaxyGraphRenderer implements GraphRenderer {
       for (const id of this.ids) {
         const p = this.state.positions.get(id)!;
         coordinates.push(p.x, p.y, p.z);
-        const color = new Color().setHSL(
-          (hashId(this.controller.analysis.communities.get(id) ?? id) % 360) / 360,
-          0.5,
-          0.65,
-        );
+        const custom = this.controller.colors.get(id);
+        const color = custom
+          ? new Color(custom)
+          : new Color().setHSL(
+              (hashId(this.controller.analysis.communities.get(id) ?? id) % 360) / 360,
+              0.5,
+              0.65,
+            );
         colors.push(color.r, color.g, color.b);
       }
       const geometry = new BufferGeometry();
@@ -171,7 +205,13 @@ export class GalaxyGraphRenderer implements GraphRenderer {
       geometry.computeBoundingSphere();
       this.points = new Points(
         geometry,
-        new PointsMaterial({ size: 7, sizeAttenuation: true, vertexColors: true }),
+        new PointsMaterial({
+          size: 9,
+          map: this.sprite!,
+          alphaTest: 0.4,
+          sizeAttenuation: true,
+          vertexColors: true,
+        }),
       );
       this.scene.add(this.points);
       const links: number[] = [];
@@ -197,13 +237,44 @@ export class GalaxyGraphRenderer implements GraphRenderer {
         this.fit();
       }
     }
+    if (this.highlights) {
+      this.scene.remove(this.highlights);
+      this.highlights.geometry.dispose();
+      this.highlights.material.dispose();
+      this.highlights = undefined;
+    }
+    if (this.controller.selected.size) {
+      const segments: number[] = [];
+      for (const edge of this.controller.visible.edges) {
+        if (segments.length >= 30000) break;
+        if (
+          this.controller.selected.has(edge.source) ||
+          this.controller.selected.has(edge.target) ||
+          (this.controller.route.has(edge.source) && this.controller.route.has(edge.target))
+        ) {
+          for (const id of [edge.source, edge.target]) {
+            const p = this.state.positions.get(id)!;
+            segments.push(p.x, p.y, p.z);
+          }
+        }
+      }
+      const data = new BufferGeometry();
+      data.setAttribute('position', new Float32BufferAttribute(segments, 3));
+      this.highlights = new LineSegments(
+        data,
+        new LineBasicMaterial({
+          color: css.getPropertyValue('--interactive-accent').trim() || '#187d75',
+        }),
+      );
+      this.scene.add(this.highlights);
+    }
     if (this.selection) {
       this.scene.remove(this.selection);
       this.selection.geometry.dispose();
       this.selection.material.dispose();
     }
     const selected: number[] = [];
-    for (const id of this.controller.selected) {
+    for (const id of new Set([...this.controller.selected, ...this.controller.route])) {
       const p = this.state.positions.get(id);
       if (p && this.controller.visible.ids.has(id)) selected.push(p.x, p.y, p.z);
     }
@@ -213,6 +284,8 @@ export class GalaxyGraphRenderer implements GraphRenderer {
       geometry,
       new PointsMaterial({
         size: 16,
+        map: this.sprite!,
+        alphaTest: 0.4,
         color: new Color(css.getPropertyValue('--text-normal').trim() || '#ffffff'),
         sizeAttenuation: true,
       }),
@@ -279,7 +352,7 @@ export class GalaxyGraphRenderer implements GraphRenderer {
     this.events.notice('Galaxy uses a fixed 3D layout. Pinning is available in Frontier.');
   }
   private clearObjects(): void {
-    for (const object of [this.points, this.lines, this.selection])
+    for (const object of [this.points, this.lines, this.selection, this.highlights])
       if (object) {
         this.scene.remove(object);
         object.geometry.dispose();
@@ -288,6 +361,7 @@ export class GalaxyGraphRenderer implements GraphRenderer {
     this.points = undefined;
     this.lines = undefined;
     this.selection = undefined;
+    this.highlights = undefined;
   }
   dispose(): void {
     if (this.disposed) return;
@@ -299,6 +373,7 @@ export class GalaxyGraphRenderer implements GraphRenderer {
     this.controls?.removeEventListener('change', this.changed);
     this.controls?.dispose();
     this.clearObjects();
+    this.sprite?.dispose();
     this.renderer?.dispose();
     this.renderer?.forceContextLoss();
     this.renderer?.domElement.remove();

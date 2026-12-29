@@ -2,7 +2,7 @@
 
 ## Project Intent
 
-Explainable local graph filtering for Obsidian; standalone alpha with audited adapter boundaries.
+Local-first Markdown graph workbench for Web and Chrome. Obsidian is a compatibility host.
 
 This is a public repository in the `styayur` portfolio. Read `README.md`, release notes and verification documents before changing behavior.
 
@@ -31,6 +31,9 @@ Use observed commands only:
 npm ci
 npm test
 npm run build
+npm run check
+npm run test:browser
+npm run test:standalone
 ```
 
 Authoritative CI entrypoints:

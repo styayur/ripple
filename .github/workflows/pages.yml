@@ -1,0 +1,49 @@
+name: Publish verified Web archive
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful CI run for the current main commit
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  archive:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify CI identity and extract the tested ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" |
+            jq -e --arg sha "$GITHUB_SHA" '.path == ".github/workflows/ci.yml" and .head_sha == $sha and .head_branch == "main" and (.event == "push" or .event == "workflow_dispatch") and .conclusion == "success"'
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n validation-ubuntu-latest -D validation
+          cd validation/dist
+          sha256sum --check SHA256SUMS.txt
+          unzip -q ripple-web-*.zip -d ../../site
+          test "$(jq -r .commit ../../site/build.json)" = "$GITHUB_SHA"
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site
+  deploy:
+    needs: archive
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - id: publish
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

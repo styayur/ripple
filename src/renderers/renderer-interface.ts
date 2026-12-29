@@ -2,6 +2,8 @@ import type { WorkspaceController } from '../workspace/workspace-controller';
 import type { ViewMode } from '../core/graph-model';
 
 export interface RendererEvents {
+  layoutWorker?: () => Worker;
+  label?: string;
   pick(id: string, additive: boolean): void;
   open(id: string): void;
   error(message: string): void;

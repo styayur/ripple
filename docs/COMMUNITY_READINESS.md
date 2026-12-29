@@ -1,4 +1,8 @@
-# Community preparation — 0.2
+# Community preparation
+
+For 0.3.0 the numeric tag and three compatibility assets remain. Real Obsidian host compatibility is **NOT TESTED**. No directory or store submission is part of this release. See [installation](OBSIDIAN.md). The assessment below belongs to 0.2.
+
+## 0.2
 
 This is preparation, not a submission or approval. Read the current
 [official release instructions](https://docs.obsidian.md/Plugins/Releasing/Submit%20your%20plugin),

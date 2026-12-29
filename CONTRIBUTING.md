@@ -1,12 +1,6 @@
 # Contributing
 
-The 0.2 production workspace owns one index/controller and four renderer modes.
-Keep eligibility semantics in the controller, not in renderers. Include focused
-core/browser checks and run the isolated real Obsidian harness for host-facing
-changes. Never deploy tests to an existing vault. Update source inventories,
-notices and measured limits when runtime code or dependencies change. Current
-artifact verification requires bytes matching the recorded real-host-tested
-0.2.0 build; later releases need their own evidence.
+Web and Chrome share one index, controller and renderer registry. Keep eligibility in the controller. Test with synthetic Markdown and preserve the original Obsidian identity, commands and workspace state. Keep host code outside the browser build. For 0.3 use the SDK mock and contract tests. Real Obsidian is NOT TESTED and outside this release gate.
 
 The retained external-adapter guidance below applies to future adapter work,
 not a requirement to install any target plugin for the 0.2 modes.
@@ -16,7 +10,7 @@ visibility. Do not upload vault secrets or credentials. Use a focused branch
 and PR; do not commit built `main.js`, dependency trees or private test data.
 
 Run `npm ci`, `npm run check`, `npm run bench` and the browser checks documented
-in README. Preserve deterministic, threshold-monotone behavior. A scoring
+in docs/VALIDATION.md. Preserve deterministic, threshold-monotone behavior. A scoring
 change needs updated explanation and meaningful edge-case tests. All source
 contributions are under MPL-2.0; retain third-party notices when applicable.
 
@@ -26,7 +20,4 @@ renderers, edit installed plugins, hide external DOM nodes or change user
 settings to make tests pass. Report source/Mock/live results separately. An API
 version guard is necessary but is not evidence of live compatibility.
 
-Release maintainers must read current official Obsidian publication rules,
-verify default-branch CI, choose an unused tag matching the manifest, inspect
-the three build assets, and publish a new prerelease until live integrations
-and safe write adapters are verified. Never replace historical assets/tags.
+Use [validation](docs/VALIDATION.md) for commands and evidence. Run npm run test:standalone against the packaged ZIPs. Browser CI uses a real persistent Chromium profile. Check native GitHub Rulesets and current PR and main CI, the matching numeric tag, licenses, release files, Pages and downloaded hashes. Never replace historical release assets or tags.

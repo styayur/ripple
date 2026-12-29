@@ -1,9 +1,9 @@
 {
   "name": "ripple-graph-filter",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "A local-first graph workspace for Obsidian with shared relevance filtering and four graph views.",
+  "description": "Ripple — Spatial Intelligence for Markdown",
   "license": "MPL-2.0",
   "repository": {
     "type": "git",
@@ -18,7 +18,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint . --max-warnings 0",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.browser.json",
     "test": "tsx --test tests/*.test.ts",
     "test:browser": "node scripts/browser-harness.mjs && python tests/browser/smoke.py",
     "test:obsidian": "python scripts/obsidian-integration.py",
@@ -28,7 +28,10 @@
     "audit:licenses": "node scripts/licenses.mjs",
     "audit:upstream": "node scripts/audit-upstream.mjs",
     "check:artifacts": "node scripts/check-artifacts.mjs",
-    "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run build && npm run check:artifacts && npm run audit:licenses && npm audit --audit-level=low"
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run build && npm run check:artifacts && npm run audit:licenses && npm audit --audit-level=low",
+    "test:standalone": "python tests/browser/standalone.py",
+    "bench:documents": "tsx scripts/documents-benchmark.ts",
+    "bench:standalone": "python scripts/standalone-benchmark.py"
   },
   "devDependencies": {
     "@types/d3-force": "3.0.10",
@@ -36,6 +39,7 @@
     "@types/three": "0.187.0",
     "esbuild": "0.28.2",
     "eslint": "10.17.0",
+    "fflate": "0.8.4",
     "obsidian": "1.16.0",
     "prettier": "3.10.2",
     "spdx-expression-parse": "5.0.0",
@@ -45,7 +49,9 @@
   },
   "dependencies": {
     "d3-force": "3.0.1",
-    "three": "0.187.0"
+    "markdown-it": "15.2.2",
+    "three": "0.187.0",
+    "yaml": "2.9.1"
   },
   "overrides": {
     "cross-spawn": "7.1.2",

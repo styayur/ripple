@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 — Emancipation
+
+- Launch the independent Web workbench and Chrome MV3 tab with local path search in the side panel.
+- Import Markdown folders, multiple files and ZIP archives. Resolve relative links, WikiLinks, anchors and ambiguous targets. Read source safely.
+- Keep named workspaces, portable backups, pins, cameras, selections and filters. Export graph JSON and CSV.
+- Share four rendering modes, explainable scoring, neighbor highlighting and visible paths. Keep Obsidian identity and state compatibility. Real 0.3 host integration is NOT TESTED.
+- [Release notes](docs/releases/0.3.0.md) · [Checks and limits](docs/VALIDATION.md)
+
 ## 0.2.0 — 2026-10-26
 
 - Replace the limited sidebar preview with a native full workspace tab and

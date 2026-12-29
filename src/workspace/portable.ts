@@ -1,0 +1,188 @@
+import { VIEW_MODES, camera2D } from '../core/graph-model';
+import type { CameraState, ViewMode, Position } from '../core/graph-model';
+import { parseQuery } from '../core/query-parser';
+import { isRecord } from '../core/types';
+import { limits, safePath } from '../documents/import';
+import type { Source } from '../documents/import';
+import { validateSources } from '../documents/import';
+import type { Coloring, WorkspaceController } from './workspace-controller';
+
+export interface Settings {
+  theme: 'light' | 'dark' | 'system';
+  lang: 'en' | 'zh';
+  color: Coloring;
+  weight: number;
+  relation: 'all' | 'markdown' | 'wiki';
+  exclude: string[];
+  body: boolean;
+}
+export interface Workspace {
+  format: 'ripple';
+  version: 2;
+  id: string;
+  name: string;
+  revision: number;
+  settings: Settings;
+  mode: ViewMode;
+  threshold: number;
+  query: string;
+  selected: string[];
+  cameras: Partial<Record<ViewMode, CameraState>>;
+  positions: [string, Position][];
+  sources: Source[];
+}
+export function fresh(name: string, lang: Settings['lang'] = 'en'): Workspace {
+  return {
+    format: 'ripple',
+    version: 2,
+    id: crypto.randomUUID(),
+    name,
+    revision: 0,
+    settings: {
+      lang,
+      theme: 'light',
+      color: 'folder',
+      weight: 1,
+      relation: 'all',
+      body: false,
+      exclude: [],
+    },
+    mode: 'frontier',
+    query: '',
+    threshold: 50,
+    selected: [],
+    cameras: {},
+    positions: [],
+    sources: [],
+  };
+}
+function check(value: unknown): asserts value {
+  if (!value) throw Error('Invalid Ripple workspace');
+}
+function coordinate(n: unknown) {
+  return typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= 1e7;
+}
+export function restore(value: unknown): Workspace {
+  check(
+    isRecord(value) &&
+      value.format === 'ripple' &&
+      typeof value.name === 'string' &&
+      value.name.trim() &&
+      value.name.length <= 100,
+  );
+  if (value.version === 1) {
+    check(Array.isArray(value.files) && value.files.length <= limits.files);
+    const data = fresh(value.name);
+    data.sources = value.files.map((file: unknown) => {
+      check(isRecord(file) && typeof file.path === 'string' && typeof file.text === 'string');
+      return { id: 'd-' + crypto.randomUUID(), path: file.path, text: file.text };
+    });
+    validateSources(data.sources);
+    return data;
+  }
+  check(value.version === 2 && !('index' in value));
+  const w = value as unknown as Workspace;
+  check(
+    typeof w.id === 'string' &&
+      /^[a-f0-9-]{36}$/.test(w.id) &&
+      Number.isSafeInteger(w.revision) &&
+      w.revision >= 0,
+  );
+  validateSources(w.sources);
+  const ids = new Set(w.sources.map((s) => s.id));
+  check(
+    VIEW_MODES.includes(w.mode) &&
+      typeof w.query === 'string' &&
+      Number.isInteger(w.threshold) &&
+      w.threshold >= 0 &&
+      w.threshold <= 100,
+  );
+  parseQuery(w.query);
+  const s = w.settings;
+  check(
+    isRecord(s) &&
+      ['en', 'zh'].includes(s.lang) &&
+      ['light', 'dark', 'system'].includes(s.theme) &&
+      ['folder', 'type', 'community', 'property', 'tag'].includes(s.color) &&
+      Number.isInteger(s.weight) &&
+      s.weight >= 1 &&
+      s.weight <= 10000 &&
+      ['all', 'wiki', 'markdown'].includes(s.relation) &&
+      typeof s.body === 'boolean',
+  );
+  check(
+    Array.isArray(s.exclude) &&
+      s.exclude.length <= 128 &&
+      s.exclude.every((p) => typeof p === 'string' && safePath(p) === p),
+  );
+  check(
+    Array.isArray(w.selected) &&
+      w.selected.length <= ids.size &&
+      w.selected.every((id) => ids.has(id)),
+  );
+  check(isRecord(w.cameras));
+  for (const [key, c] of Object.entries(w.cameras)) {
+    check(
+      VIEW_MODES.includes(key as ViewMode) &&
+        isRecord(c) &&
+        Object.keys(camera2D()).every((k) => coordinate(c[k as keyof CameraState])) &&
+        c.zoom >= 0.01 &&
+        c.zoom <= 20,
+    );
+  }
+  check(Array.isArray(w.positions) && w.positions.length <= ids.size);
+  const positioned = new Set();
+  for (const [id, p] of w.positions) {
+    check(
+      ids.has(id) &&
+        !positioned.has(id) &&
+        isRecord(p) &&
+        coordinate(p.x) &&
+        coordinate(p.y) &&
+        coordinate(p.z) &&
+        typeof p.pinned === 'boolean',
+    );
+    positioned.add(id);
+  }
+  return w;
+}
+export function capture(w: Workspace, c: WorkspaceController): Workspace {
+  const cameras: Workspace['cameras'] = {};
+  for (const [mode, view] of c.views) if (view.initialized) cameras[mode] = { ...view.camera };
+  return {
+    ...w,
+    query: c.filter.query,
+    threshold: c.filter.threshold,
+    mode: c.mode,
+    cameras,
+    positions: Array.from(c.views.get('frontier')!.positions, ([id, p]) => [id, { ...p }]),
+    selected: [...c.selected],
+  };
+}
+export function applyView(w: Workspace, c: WorkspaceController) {
+  c.mode = w.mode;
+  for (const [mode, view] of c.views) {
+    const camera = w.cameras[mode];
+    if (camera) {
+      view.camera = { ...camera };
+      view.initialized = true;
+    }
+  }
+  for (const [id, p] of w.positions)
+    if (c.analysis.adjacency.has(id)) c.views.get('frontier')!.positions.set(id, { ...p });
+  for (const id of w.selected) if (c.analysis.adjacency.has(id)) c.selected.add(id);
+}
+export function csv(rows: (string | number)[][]) {
+  return rows
+    .map((row) =>
+      row
+        .map((value) => {
+          const raw = String(value);
+          return (
+            '"' + (/^[\s\p{Cc}]*[=+@\-]/u.test(raw) ? "'" : '') + raw.replaceAll('"', '""') + '"'
+          );
+        })
+        .join(','),
+    )
+    .join('\r\n');
+}

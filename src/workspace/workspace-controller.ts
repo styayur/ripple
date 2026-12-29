@@ -7,7 +7,9 @@ import type {
   VisibleGraph,
 } from '../core/graph-model';
 import { camera2D, VIEW_MODES } from '../core/graph-model';
-import { analyzeGraph, seedPositions } from '../core/graph-algorithms';
+import { analyzeGraph, seedPositions, hashId } from '../core/graph-algorithms';
+import type { GraphEdge } from '../core/types';
+export type Coloring = 'community' | 'folder' | 'tag' | 'property' | 'type';
 import type { GraphAnalysis } from '../core/graph-algorithms';
 
 /** One snapshot/scoring cache and one selection/filter for every renderer. */
@@ -19,6 +21,74 @@ export class WorkspaceController {
   visible: VisibleGraph = { revision: 0, ids: new Set(), edges: [], scores: [], emptyQuery: true };
   mode: ViewMode = 'frontier';
   readonly selected = new Set<string>();
+  readonly colors = new Map<string, string>();
+  readonly route = new Set<string>();
+  coloring: Coloring = 'community';
+  minWeight = 1;
+  relation = 'all';
+  accepts(edge: GraphEdge) {
+    return (
+      (edge.weight ?? 1) >= this.minWeight &&
+      (this.relation === 'all' || edge.formats?.some((format) => format === this.relation))
+    );
+  }
+  style(color: Coloring, weight: number, relation: string) {
+    this.coloring = color;
+    this.minWeight = weight;
+    this.relation = relation;
+    this.colors.clear();
+    if (color !== 'community')
+      for (const node of this.snapshot.nodes) {
+        const path = node.path ?? node.id;
+        const key =
+          color === 'folder'
+            ? path.slice(0, Math.max(0, path.lastIndexOf('/')))
+            : color === 'type'
+              ? path.split('.').at(-1)?.toLowerCase()
+              : color === 'tag'
+                ? node.tags[0]
+                : node.metadata[0];
+        const palette = [
+          '#127c79',
+          '#c2653c',
+          '#7365ba',
+          '#3479bc',
+          '#aa5287',
+          '#879331',
+          '#408b5a',
+          '#bd852e',
+        ];
+        this.colors.set(node.id, palette[hashId(key || '') % palette.length]!);
+      }
+    this.compute();
+    this.emit();
+  }
+  trace(start: string, end: string): string[] {
+    this.route.clear();
+    const links = new Map<string, string[]>();
+    for (const { source, target } of this.visible.edges) {
+      if (!links.has(source)) links.set(source, []);
+      if (!links.has(target)) links.set(target, []);
+      links.get(source)!.push(target);
+      links.get(target)!.push(source);
+    }
+    const queue = [start],
+      parents = new Map<string, string>([[start, '']]);
+    for (let i = 0; i < queue.length && !parents.has(end); i++) {
+      const id = queue[i]!;
+      for (const next of links.get(id) ?? [])
+        if (!parents.has(next)) {
+          parents.set(next, id);
+          queue.push(next);
+        }
+    }
+    const result: string[] = [];
+    if (parents.has(end) && this.visible.ids.has(start))
+      for (let id = end; id; id = parents.get(id)!) result.push(id);
+    for (const id of result.reverse()) this.route.add(id);
+    this.emit();
+    return result;
+  }
   readonly views = new Map<ViewMode, ViewState>(
     VIEW_MODES.map((mode) => [
       mode,
@@ -41,12 +111,12 @@ export class WorkspaceController {
     if (this.closed) throw new Error('Workspace is closed');
     for (const callback of this.listeners) callback();
   }
-  update(snapshot: GraphSnapshot): void {
+  update(snapshot: GraphSnapshot, analysis?: GraphAnalysis): void {
     if (this.closed) return;
     if (this.snapshot === snapshot) return;
     this.snapshot = snapshot;
     this.engine = new FilterEngine(snapshot);
-    this.analysis = analyzeGraph(snapshot);
+    this.analysis = analysis ?? analyzeGraph(snapshot);
     const ids = new Set(snapshot.nodes.map((node) => node.id));
     for (const id of this.selected) if (!ids.has(id)) this.selected.delete(id);
     for (const [mode, state] of this.views) {
@@ -55,16 +125,18 @@ export class WorkspaceController {
       for (const [id, position] of seeds)
         if (!state.positions.has(id)) state.positions.set(id, position);
     }
-    this.compute();
-    this.emit();
+    this.style(this.coloring, this.minWeight, this.relation);
   }
-  private compute(): void {
-    const result = this.engine.filter(this.filter.query, this.filter.threshold);
+  private compute(result = this.engine.filter(this.filter.query, this.filter.threshold)): void {
+    this.route.clear();
     this.visible = {
       revision: this.snapshot.revision,
       ids: result.visibleIds,
       edges: this.snapshot.edges.filter(
-        (edge) => result.visibleIds.has(edge.source) && result.visibleIds.has(edge.target),
+        (edge) =>
+          this.accepts(edge) &&
+          result.visibleIds.has(edge.source) &&
+          result.visibleIds.has(edge.target),
       ),
       scores: result.scores,
       emptyQuery: result.emptyQuery,
@@ -72,9 +144,9 @@ export class WorkspaceController {
   }
   setFilter(query: string, threshold: number): void {
     // Parse/score before committing state, so invalid input cannot partially apply.
-    this.engine.filter(query, threshold);
+    const result = this.engine.filter(query, threshold);
     this.filter = { query, threshold, strategy: 'strict' };
-    this.compute();
+    this.compute(result);
     this.emit();
   }
   clear(): void {
@@ -86,6 +158,7 @@ export class WorkspaceController {
     this.emit();
   }
   select(id: string | null, additive = false): void {
+    this.route.clear();
     if (!additive) this.selected.clear();
     if (id && this.analysis.adjacency.has(id)) {
       if (additive && this.selected.has(id)) this.selected.delete(id);
@@ -94,6 +167,7 @@ export class WorkspaceController {
     this.emit();
   }
   selectCommunity(id: string): void {
+    this.route.clear();
     this.selected.clear();
     for (const member of this.analysis.groups.get(this.analysis.communities.get(id) ?? '') ?? [])
       if (this.visible.ids.has(member)) this.selected.add(member);

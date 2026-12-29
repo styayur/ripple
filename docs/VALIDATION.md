@@ -1,3 +1,28 @@
+# Ripple validation
+
+## 0.3.0 · Emancipation
+
+Baseline main was d14f0fc411d436efae2aedb6476ecdb55e6b1a9d, with no open issues or pull requests. Latest was 0.2.0. The two older releases and their four assets each are preserved. The refreshed main dependency tree already produced different plugin bytes from the original release. The fresh baseline passed 64 tests and 12 browser checks. It is a separate comparison point from the original 0.2 measurements below.
+
+Local Windows x64, Node 22.24.0, Python 3.12 and Playwright 1.63.0. Synthetic inputs only. Test counts below refer to distinct checks, independent of repetition across runners.
+
+| Suite               | Observed scope                                                                                                                               |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| TypeScript          | 83 passed, including 19 new document, security, migration, CSV and route tests                                                               |
+| Native merge policy | 8 Python replay tests passed                                                                                                                 |
+| SDK mock            | 12 Chromium checks passed with actual graphics and layout workers                                                                            |
+| Web ZIP             | 14 black-box checks passed, including offline reload, cancellation, worker errors, storage abort, malformed imports and WebGL loss           |
+| Chrome ZIP          | 12 checks passed in persistent Chromium, including unpacked installation, both worker lifetimes, side panel page, cold restart and workbench |
+| Firefox             | 1 additional sample, Canvas and reload smoke check passed                                                                                    |
+
+[Local archive observations](evidence/browser-v0.3.json) were made before the merge. The commit embedded in final assets and their checksums change on merge. CI artifacts and the release verification cover the merged bytes separately. The packaged browser tests use no application test hooks. They run through an independent static server, a fresh profile and unpacked ZIP. CDP stops the MV3 service worker and the side panel message wakes it. Testing the registered panel document and options does not certify the browser chrome menu itself.
+
+**NOT TESTED** for 0.3.0: real Obsidian on all platforms, Edge, mobile, hardware GPU, assistive technology and an OS restart. No store approval claimed. Firefox coverage is limited to the smoke flow. The [benchmarks](PERFORMANCE.md) distinguish application wall time from graphics submission and callback intervals.
+
+Run `npm ci`, `npm run check`, `python tests/test_native_automerge.py -v`, `python -m pip install -r tests/browser/requirements.txt`, `python -m playwright install chromium`, `npm run test:browser` and `npm run test:standalone`. The optional `--extra` flag to standalone.py needs Playwright Firefox. Commands to repeat the measurements are in the performance report.
+
+Use the repository ruleset and the four required CI jobs on the PR and merged main. Compare both CI platforms and two clean builds, then dispatch Pages with the successful main CI run ID. Verify the anonymous site against the extracted Web ZIP and test a fresh extension profile before promotion. Redownload and verify every asset. The following historical release procedures and host results apply only to the older version.
+
 # Ripple 0.2 validation
 
 Pure tests, browser fixtures and real-host tests are recorded separately.

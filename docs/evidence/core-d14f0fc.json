@@ -1,0 +1,44 @@
+{
+  "runtime": "v22.24.0",
+  "platform": "win32/x64",
+  "timestamp": "2026-12-29T03:29:47.275Z",
+  "note": "Single synthetic run, no forced GC; heap delta is an observation, not peak memory or an Obsidian UI benchmark.",
+  "observations": [
+    {
+      "nodes": 1000,
+      "edges": 2969,
+      "normalizeMs": 9.650700000000029,
+      "scoreMs": 11.947699999999998,
+      "cached101ThresholdsMs": 3.3892999999999915,
+      "heapDeltaMiB": 5.112144470214844,
+      "checksum": 13943,
+      "analyzeMs": 29.80619999999999,
+      "seed3DMs": 2.7678999999999974,
+      "forceSetupAnd2TicksMs": 60.79830000000004
+    },
+    {
+      "nodes": 10000,
+      "edges": 29969,
+      "normalizeMs": 76.04159999999996,
+      "scoreMs": 93.38830000000007,
+      "cached101ThresholdsMs": 23.677799999999934,
+      "heapDeltaMiB": 50.41704559326172,
+      "checksum": 139943,
+      "analyzeMs": 289.02510000000007,
+      "seed3DMs": 5.92489999999998,
+      "forceSetupAnd2TicksMs": 220.22820000000002
+    },
+    {
+      "nodes": 50000,
+      "edges": 149969,
+      "normalizeMs": 284.04729999999995,
+      "scoreMs": 280.92370000000005,
+      "cached101ThresholdsMs": 145.32819999999992,
+      "heapDeltaMiB": 60.424034118652344,
+      "checksum": 699943,
+      "analyzeMs": 1421.6777000000002,
+      "seed3DMs": 15.283500000000004,
+      "forceSetupAnd2TicksMs": 878.0099999999998
+    }
+  ]
+}
