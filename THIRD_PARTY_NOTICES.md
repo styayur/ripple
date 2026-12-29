@@ -50,18 +50,22 @@ The reproducible engine audit records LICENSE/build/source-file hashes and
 upstream dependency declarations; it does not falsely certify all upstream
 transitive packages or import their dependencies into Ripple.
 
+## Additional Web and Chrome inputs
+
+The browser archives include MPL-2.0 in LICENSE.txt and full dependency license texts in NOTICE.txt. The build records all inputs in reports/standalone-inputs.json. The Markdown worker uses markdown-it 15.2.2 (MIT) and yaml 2.9.1 (ISC). Their reviewed runtime dependencies include entities 8.1.0 (BSD-2-Clause), linkify-it 6.1.3, mdurl 2.1.0, punycode.js 2.3.1 and uc.micro 3.0.0 (MIT). The argparse 3.0.5 command-line dependency is PSF-2.0, verified only for that version and excluded from browser bundles. fflate 0.8.4 (MIT) runs in packaging and tests. Browser extraction uses bounded native decompression. All packages are locked by integrity. The runtime licenses appear verbatim in the archives.
+
 ## Direct development dependencies
 
 | Package               | Version | License / source                                            |
 | --------------------- | ------- | ----------------------------------------------------------- |
-| obsidian              | 1.14.4  | MIT; https://github.com/obsidianmd/obsidian-api             |
+| obsidian              | 1.16.0  | MIT; https://github.com/obsidianmd/obsidian-api             |
 | typescript            | 6.0.3   | Apache-2.0; https://github.com/microsoft/TypeScript         |
 | esbuild               | 0.28.2  | MIT; https://github.com/evanw/esbuild                       |
-| eslint                | 10.14.0 | MIT; https://github.com/eslint/eslint                       |
-| typescript-eslint     | 8.72.2  | MIT; https://github.com/typescript-eslint/typescript-eslint |
-| prettier              | 3.10.0  | MIT; https://github.com/prettier/prettier                   |
+| eslint                | 10.17.0 | MIT; https://github.com/eslint/eslint                       |
+| typescript-eslint     | 8.75.0  | MIT; https://github.com/typescript-eslint/typescript-eslint |
+| prettier              | 3.10.2  | MIT; https://github.com/prettier/prettier                   |
 | tsx                   | 4.23.15 | MIT; https://github.com/privatenumber/tsx                   |
-| @types/node           | 26.6.6  | MIT; https://github.com/DefinitelyTyped/DefinitelyTyped     |
+| @types/node           | 26.6.12 | MIT; https://github.com/DefinitelyTyped/DefinitelyTyped     |
 | @types/three          | 0.187.0 | MIT; https://github.com/DefinitelyTyped/DefinitelyTyped     |
 | @types/d3-force       | 3.0.10  | MIT; https://github.com/DefinitelyTyped/DefinitelyTyped     |
 | spdx-expression-parse | 5.0.0   | MIT; https://github.com/jslicense/spdx-expression-parse.js  |

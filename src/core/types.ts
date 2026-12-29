@@ -11,6 +11,8 @@ export interface GraphNode {
 }
 
 export interface GraphEdge {
+  readonly id?: string;
+  readonly formats?: readonly ('markdown' | 'wiki')[];
   readonly source: string;
   readonly target: string;
   readonly kind?: 'link';

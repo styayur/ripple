@@ -17,6 +17,10 @@ export class CanvasGraphRenderer implements GraphRenderer {
   private width = 1;
   private height = 1;
   private frame = 0;
+  private autoFit = false;
+  private hover: string | undefined;
+  private cells = new Map<number, string[]>();
+  private readonly obstacles: DOMRect[] = [];
   private disposed = false;
   private pointer:
     { id: number; x: number; y: number; moved: boolean; node: string | undefined } | undefined;
@@ -37,15 +41,21 @@ export class CanvasGraphRenderer implements GraphRenderer {
     this.state = controller.views.get(mode)!;
   }
   mount(container: HTMLElement): void {
-    this.canvas = container.createEl('canvas', {
-      cls: 'ripple-canvas',
-      attr: {
-        tabindex: '0',
-        role: 'img',
-        'aria-label': `${this.mode} graph. Drag to pan, wheel to zoom. Frontier nodes can be dragged and pinned. Use toolbar or node list for keyboard navigation.`,
-      },
+    this.canvas = container.ownerDocument.createElement('canvas');
+    this.canvas.className = 'ripple-canvas';
+    this.canvas.tabIndex = 0;
+    this.canvas.setAttribute('role', 'img');
+    this.canvas.setAttribute(
+      'aria-label',
+      this.events.label ??
+        `${this.mode} graph. Drag to pan, wheel to zoom. Frontier nodes can be dragged and pinned. Use toolbar or node list for keyboard navigation.`,
+    );
+    container.append(this.canvas);
+    // Prefer a CPU backing store for large batches. This avoids a long upload
+    // queue before creating a new 3D context on software-rendered Chromium.
+    const context = this.canvas.getContext('2d', {
+      willReadFrequently: this.controller.snapshot.nodes.length >= 1000,
     });
-    const context = this.canvas.getContext('2d');
     if (!context) throw new Error('Canvas 2D is unavailable.');
     this.context = context;
     this.listen(
@@ -57,6 +67,7 @@ export class CanvasGraphRenderer implements GraphRenderer {
       { passive: false },
     );
     this.listen('pointerdown', (event: PointerEvent) => {
+      this.autoFit = false;
       if (event.button !== 0) return;
       this.canvas.focus();
       this.canvas.setPointerCapture(event.pointerId);
@@ -69,7 +80,15 @@ export class CanvasGraphRenderer implements GraphRenderer {
       };
     });
     this.listen('pointermove', (event: PointerEvent) => {
-      if (!this.pointer) return;
+      if (!this.pointer) {
+        const id = this.hit(event.offsetX, event.offsetY);
+        if (id !== this.hover) {
+          this.hover = id;
+          this.canvas.style.cursor = id ? 'pointer' : 'grab';
+          this.drawSoon();
+        }
+        return;
+      }
       const dx = event.clientX - this.pointer.x;
       const dy = event.clientY - this.pointer.y;
       if (Math.abs(dx) + Math.abs(dy) > 2) this.pointer.moved = true;
@@ -101,7 +120,12 @@ export class CanvasGraphRenderer implements GraphRenderer {
     this.listen('pointercancel', () => {
       this.pointer = undefined;
     });
+    this.listen('pointerleave', () => {
+      this.hover = undefined;
+      this.drawSoon();
+    });
     this.listen('keydown', (event: KeyboardEvent) => {
+      this.autoFit = false;
       if (['+', '=', '-'].includes(event.key)) {
         this.zoom(event.key === '-' ? 0.8 : 1.25);
         event.preventDefault();
@@ -138,6 +162,7 @@ export class CanvasGraphRenderer implements GraphRenderer {
     this.cleanup.push(() => this.canvas.removeEventListener(name, callback, options));
   }
   private measure(): void {
+    const priorWidth = this.width;
     const box = this.canvas.parentElement!.getBoundingClientRect();
     this.width = Math.max(1, box.width);
     this.height = Math.max(1, box.height);
@@ -145,6 +170,16 @@ export class CanvasGraphRenderer implements GraphRenderer {
     this.canvas.width = Math.round(this.width * dpr);
     this.canvas.height = Math.round(this.height * dpr);
     this.context.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (priorWidth > 1 && this.width < priorWidth * 0.65 && this.events.layoutWorker) this.fit();
+    this.obstacles.length = 0;
+    this.canvas
+      .parentElement!.parentElement?.querySelectorAll('#modebar,#camera')
+      .forEach((item) => {
+        const r = item.getBoundingClientRect();
+        this.obstacles.push(
+          new DOMRect(r.x - box.x - 4, r.y - box.y - 4, r.width + 8, r.height + 8),
+        );
+      });
     this.drawSoon();
   }
   update(): void {
@@ -175,6 +210,7 @@ export class CanvasGraphRenderer implements GraphRenderer {
     }
     if (this.controller.snapshot.nodes.length && !this.state.initialized) {
       this.state.initialized = true;
+      this.autoFit = this.mode === 'frontier' && !!this.events.layoutWorker;
       this.fit();
     }
     if (this.mode === 'frontier' && this.workerRevision !== this.controller.snapshot.revision)
@@ -186,8 +222,11 @@ export class CanvasGraphRenderer implements GraphRenderer {
     this.workerRevision = this.controller.snapshot.revision;
     if (!this.controller.snapshot.nodes.length || !this.state.physics) return;
     try {
-      this.workerUrl = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }));
-      this.worker = new Worker(this.workerUrl);
+      if (this.events.layoutWorker) this.worker = this.events.layoutWorker();
+      else {
+        this.workerUrl = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }));
+        this.worker = new Worker(this.workerUrl);
+      }
       this.workerIds = this.controller.snapshot.nodes.map((node) => node.id);
       this.worker.onmessage = (event: MessageEvent<{ positions: Float32Array; done: boolean }>) => {
         if (this.disposed) return;
@@ -198,6 +237,10 @@ export class CanvasGraphRenderer implements GraphRenderer {
             point.x = positions[i * 2]!;
             point.y = positions[i * 2 + 1]!;
           }
+        }
+        if (this.autoFit && event.data.done) {
+          this.fit();
+          this.autoFit = false;
         }
         this.drawSoon();
       };
@@ -242,7 +285,14 @@ export class CanvasGraphRenderer implements GraphRenderer {
   private hit(x: number, y: number): string | undefined {
     let found: string | undefined;
     let distance = 144;
-    for (const id of this.controller.visible.ids) {
+    const nearby: string[] = [];
+    const center = Math.floor(x / 24) + 65536 * Math.floor(y / 24);
+    for (let row = -1; row <= 1; row++)
+      for (let col = -1; col <= 1; col++) {
+        const bucket = this.cells.get(center + row * 65536 + col);
+        if (bucket) for (const id of bucket) nearby.push(id);
+      }
+    for (const id of nearby) {
       const point = this.state.positions.get(id);
       if (!point) continue;
       const screen = this.project(point);
@@ -270,15 +320,30 @@ export class CanvasGraphRenderer implements GraphRenderer {
     const visible = this.controller.visible;
     const camera = this.state.camera;
     const projected = new Map<string, { x: number; y: number }>();
+    this.cells.clear();
     for (const id of visible.ids) {
       const point = this.state.positions.get(id);
-      if (point) projected.set(id, this.project(point));
+      if (point) {
+        const screen = this.project(point);
+        projected.set(id, screen);
+        if (this.inViewport(screen)) {
+          const cell = Math.floor(screen.x / 24) + 65536 * Math.floor(screen.y / 24);
+          const bucket = this.cells.get(cell);
+          if (bucket) bucket.push(id);
+          else this.cells.set(cell, [id]);
+        }
+      }
     }
+    const colors = this.controller.colors;
+    const selected = this.controller.selected;
+    const route = this.controller.route;
+    const neighbors = new Set<string>();
+    const active = (id: string) => selected.has(id) || id === this.hover;
     if (this.mode === 'cluster') this.drawHulls();
     const edgeLimit = this.mode === 'dense' && camera.zoom < 0.3 ? 0 : 30_000;
     let edgeCount = 0;
-    ctx.globalAlpha = 0.35;
-    ctx.lineWidth = 0.7;
+    ctx.globalAlpha = visible.ids.size < 100 ? 0.46 : 0.35;
+    ctx.lineWidth = visible.ids.size < 100 ? 1 : 0.7;
     ctx.strokeStyle = this.edge;
     ctx.beginPath();
     for (const edge of visible.edges) {
@@ -306,6 +371,7 @@ export class CanvasGraphRenderer implements GraphRenderer {
       let drawn = 0;
       for (const edge of this.controller.analysis.bridges) {
         if (drawn >= 10_000) break;
+        if (!this.controller.accepts(edge)) continue;
         const a = projected.get(edge.source),
           b = projected.get(edge.target);
         if (a && b) {
@@ -317,31 +383,84 @@ export class CanvasGraphRenderer implements GraphRenderer {
       ctx.stroke();
       ctx.setLineDash([]);
     }
+    if ((this.hover || selected.size) && edgeLimit) {
+      ctx.strokeStyle = this.accent;
+      ctx.lineWidth = 1.8;
+      ctx.globalAlpha = 0.9;
+      ctx.beginPath();
+      let budget = 30000;
+      for (const edge of visible.edges) {
+        if (!active(edge.source) && !active(edge.target)) continue;
+        if (--budget < 0) break;
+        neighbors.add(edge.source);
+        neighbors.add(edge.target);
+        const a = projected.get(edge.source)!,
+          b = projected.get(edge.target)!;
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        const angle = Math.atan2(b.y - a.y, b.x - a.x);
+        if (visible.ids.size < 500)
+          for (const delta of [-0.4, 0.4]) {
+            ctx.moveTo(b.x - 9 * Math.cos(angle), b.y - 9 * Math.sin(angle));
+            ctx.lineTo(b.x - 15 * Math.cos(angle + delta), b.y - 15 * Math.sin(angle + delta));
+          }
+      }
+      ctx.stroke();
+    }
+    if (route.size) {
+      ctx.beginPath();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#e48d31';
+      ctx.globalAlpha = 1;
+      for (const id of route) {
+        const p = projected.get(id)!;
+        ctx.lineTo(p.x, p.y);
+      }
+      ctx.stroke();
+    }
     ctx.globalAlpha = 1;
     let drawn = 0;
     if (this.mode === 'dense') {
-      ctx.fillStyle = this.accent;
-      ctx.beginPath();
-      for (const point of projected.values()) {
+      const batches = new Map<string, Path2D>();
+      for (const [id, point] of projected) {
         if (!this.inViewport(point)) continue;
-        ctx.rect(point.x - 1.5, point.y - 1.5, 3, 3);
+        const color = colors.get(id) ?? this.accent;
+        let batch = batches.get(color);
+        if (!batch) {
+          batch = new Path2D();
+          batches.set(color, batch);
+        }
+        batch.rect(point.x - 2, point.y - 2, 4, 4);
         drawn++;
       }
-      ctx.fill();
+      for (const [color, batch] of batches) {
+        ctx.fillStyle = color;
+        ctx.fill(batch);
+      }
     } else {
       for (const [id, point] of projected) {
         if (!this.inViewport(point)) continue;
         ctx.fillStyle =
-          this.mode === 'cluster'
+          colors.get(id) ??
+          (this.mode === 'cluster'
             ? this.groupColor(this.controller.analysis.communities.get(id) ?? id)
-            : this.accent;
+            : this.accent);
         const radius = Math.max(
           3,
-          Math.min(7, 3 + Math.log1p(this.controller.analysis.adjacency.get(id)?.size ?? 0)),
+          Math.min(
+            10,
+            (visible.ids.size < 100 ? 4 : 3) +
+              Math.log1p(this.controller.analysis.adjacency.get(id)?.size ?? 0) * 1.55,
+          ),
         );
         ctx.beginPath();
         ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
         ctx.fill();
+        if (visible.ids.size < 500) {
+          ctx.strokeStyle = this.background;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
         if (this.state.positions.get(id)?.pinned) {
           ctx.strokeStyle = this.text;
           ctx.beginPath();
@@ -353,22 +472,39 @@ export class CanvasGraphRenderer implements GraphRenderer {
     }
     ctx.strokeStyle = this.text;
     ctx.lineWidth = 2;
+    if (this.hover) neighbors.add(this.hover);
+    for (const id of neighbors) {
+      const p = projected.get(id);
+      if (!p) continue;
+      ctx.strokeStyle = colors.get(id) ?? this.accent;
+      ctx.lineWidth = active(id) ? 3 : 1;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, active(id) ? 12 : 9, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = this.text;
     for (const id of this.controller.selected) {
       const point = projected.get(id);
       if (point) {
         ctx.beginPath();
-        ctx.arc(point.x, point.y, 11, 0, Math.PI * 2);
+        ctx.arc(point.x, point.y, 13, 0, Math.PI * 2);
         ctx.stroke();
       }
     }
     if (camera.zoom > (this.mode === 'dense' ? 1.5 : 0.65) || visible.ids.size < 80) {
       let labels = 0;
-      ctx.font = '12px sans-serif';
+      ctx.font = '500 13px "Segoe UI", sans-serif';
       ctx.fillStyle = this.text;
-      const occupied: { x: number; y: number; width: number; height: number }[] = [];
+      const occupied: { x: number; y: number; width: number; height: number }[] = [
+        ...this.obstacles,
+      ];
+      if (visible.ids.size < 150)
+        for (const p of projected.values())
+          occupied.push({ x: p.x - 9, y: p.y - 9, width: 18, height: 18 });
       for (const priority of [true, false])
         for (const node of this.controller.snapshot.nodes) {
-          if (this.controller.selected.has(node.id) !== priority) continue;
+          if (active(node.id) !== priority) continue;
           if (labels >= 120) break;
           const point = projected.get(node.id);
           if (!point || !this.inViewport(point)) continue;
@@ -395,6 +531,10 @@ export class CanvasGraphRenderer implements GraphRenderer {
               ),
           );
           if (!place) continue;
+          ctx.lineWidth = 4;
+          ctx.lineJoin = 'round';
+          ctx.strokeStyle = this.background;
+          ctx.strokeText(title, place.x + 3, place.y + 12);
           ctx.fillText(title, place.x + 3, place.y + 12);
           occupied.push({ ...place, width, height: 15 });
           labels++;
@@ -435,6 +575,7 @@ export class CanvasGraphRenderer implements GraphRenderer {
     this.zoomAt(factor, this.width / 2, this.height / 2);
   }
   private zoomAt(factor: number, x: number, y: number): void {
+    this.autoFit = false;
     const camera = this.state.camera;
     const previous = camera.zoom;
     camera.zoom = Math.max(0.01, Math.min(20, previous * factor));
@@ -467,8 +608,8 @@ export class CanvasGraphRenderer implements GraphRenderer {
       0.01,
       Math.min(
         2.5,
-        (this.width - 80) / Math.max(100, maxX - minX),
-        (this.height - 80) / Math.max(100, maxY - minY),
+        (this.width - Math.min(this.width * 0.3, 144)) / Math.max(100, maxX - minX),
+        (this.height - Math.min(this.height * 0.3, 164)) / Math.max(100, maxY - minY),
       ),
     );
     this.drawSoon();
@@ -478,6 +619,7 @@ export class CanvasGraphRenderer implements GraphRenderer {
     this.fit();
   }
   focus(id: string): void {
+    this.autoFit = false;
     const p = this.state.positions.get(id);
     if (p) {
       this.state.camera.x = p.x;

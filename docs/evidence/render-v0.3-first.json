@@ -1,0 +1,219 @@
+{
+  "environment": "Chromium 153.0.8010.12, headless SwiftShader, 1440x1000, synthetic Mock SDK host",
+  "note": "Single run per size/mode. Initialization includes automation roundtrip; CPU draw is command submission, not GPU completion. Heap excludes worker/GPU memory; no forced GC. Frame intervals sampled during toolbar zoom. No claim of real Vault performance.",
+  "observations": [
+    {
+      "nodes": 1000,
+      "edges": 2000,
+      "mode": "frontier",
+      "syntheticIndexAndControllerWallMs": 31.565899960696697,
+      "modeInitializationWallMs": 39.49930006638169,
+      "frameIntervalsMs": [
+        17.5, 16.5, 17.200000047683716, 15.700000047683716, 16.699999928474426, 18,
+        15.100000023841858, 17.399999976158142, 15.600000023841858, 17, 17.299999952316284,
+        16.300000071525574
+      ],
+      "cpuDrawMs": 0.6,
+      "firstDrawMs": 0,
+      "contextMs": 0,
+      "geometryMs": 0,
+      "drawnNodes": 2,
+      "heapUsedMiB": 8.887170791625977
+    },
+    {
+      "nodes": 1000,
+      "edges": 2000,
+      "mode": "dense",
+      "syntheticIndexAndControllerWallMs": 31.565899960696697,
+      "modeInitializationWallMs": 34.23839993774891,
+      "frameIntervalsMs": [
+        2.5, 6.600000023841858, 18.399999976158142, 14.700000047683716, 17.09999990463257, 16.5,
+        16.300000071525574, 16.600000023841858, 17.59999990463257, 15.400000095367432,
+        17.59999990463257, 14.900000095367432
+      ],
+      "cpuDrawMs": 0.3,
+      "firstDrawMs": 0,
+      "contextMs": 0,
+      "geometryMs": 0,
+      "drawnNodes": 8,
+      "heapUsedMiB": 10.008705139160156
+    },
+    {
+      "nodes": 1000,
+      "edges": 2000,
+      "mode": "cluster",
+      "syntheticIndexAndControllerWallMs": 31.565899960696697,
+      "modeInitializationWallMs": 49.49120001401752,
+      "frameIntervalsMs": [
+        2.200000047683716, 12.600000023841858, 16.100000023841858, 15.5, 16.5, 16.699999928474426,
+        16.600000023841858, 16.600000023841858, 15.5, 16.899999976158142, 17, 16.799999952316284
+      ],
+      "cpuDrawMs": 0.5,
+      "firstDrawMs": 0,
+      "contextMs": 0,
+      "geometryMs": 0,
+      "drawnNodes": 15,
+      "heapUsedMiB": 9.308390617370605
+    },
+    {
+      "nodes": 1000,
+      "edges": 2000,
+      "mode": "galaxy",
+      "syntheticIndexAndControllerWallMs": 31.565899960696697,
+      "modeInitializationWallMs": 78.1567000085488,
+      "frameIntervalsMs": [
+        1.2999999523162842, 13.100000023841858, 16.899999976158142, 17.700000047683716,
+        16.199999928474426, 17.200000047683716, 16, 17.5, 15.399999976158142, 16.800000071525574,
+        17.5, 15.899999976158142
+      ],
+      "cpuDrawMs": 0.5,
+      "firstDrawMs": 23.3,
+      "contextMs": 14.5,
+      "geometryMs": 5.5,
+      "drawnNodes": 1000,
+      "heapUsedMiB": 7.532212257385254
+    },
+    {
+      "nodes": 10000,
+      "edges": 20000,
+      "mode": "frontier",
+      "syntheticIndexAndControllerWallMs": 470.7325000781566,
+      "modeInitializationWallMs": 44.91659998893738,
+      "frameIntervalsMs": [
+        4, 13, 13, 16.299999952316284, 17.600000023841858, 16.600000023841858, 16.799999952316284,
+        17.800000071525574, 16, 15.899999976158142, 16.700000047683716, 16.299999952316284
+      ],
+      "cpuDrawMs": 2.4,
+      "firstDrawMs": 0,
+      "contextMs": 0,
+      "geometryMs": 0,
+      "drawnNodes": 1,
+      "heapUsedMiB": 35.28162670135498
+    },
+    {
+      "nodes": 10000,
+      "edges": 20000,
+      "mode": "dense",
+      "syntheticIndexAndControllerWallMs": 470.7325000781566,
+      "modeInitializationWallMs": 23.575800005346537,
+      "frameIntervalsMs": [
+        4.5, 9.200000047683716, 16.899999976158142, 16.399999976158142, 15.700000047683716, 17.5,
+        16.699999928474426, 18.90000009536743, 15.699999928474426, 15.899999976158142,
+        16.600000023841858, 16.200000047683716
+      ],
+      "cpuDrawMs": 2.8,
+      "firstDrawMs": 0,
+      "contextMs": 0,
+      "geometryMs": 0,
+      "drawnNodes": 112,
+      "heapUsedMiB": 23.543819427490234
+    },
+    {
+      "nodes": 10000,
+      "edges": 20000,
+      "mode": "cluster",
+      "syntheticIndexAndControllerWallMs": 470.7325000781566,
+      "modeInitializationWallMs": 39.90209999028593,
+      "frameIntervalsMs": [
+        10.5, 11.5, 17.300000071525574, 15.399999976158142, 10.200000047683716, 15.599999904632568,
+        17.40000009536743, 17, 15.299999952316284, 17, 15.200000047683716, 17
+      ],
+      "cpuDrawMs": 4.8,
+      "firstDrawMs": 0,
+      "contextMs": 0,
+      "geometryMs": 0,
+      "drawnNodes": 162,
+      "heapUsedMiB": 23.73184585571289
+    },
+    {
+      "nodes": 10000,
+      "edges": 20000,
+      "mode": "galaxy",
+      "syntheticIndexAndControllerWallMs": 470.7325000781566,
+      "modeInitializationWallMs": 110.62559997662902,
+      "frameIntervalsMs": [
+        1.2999999523162842, 8.899999976158142, 17.200000047683716, 16.799999952316284, 17,
+        16.40000009536743, 16.299999952316284, 16.600000023841858, 17.100000023841858,
+        15.599999904632568, 17, 17.300000071525574
+      ],
+      "cpuDrawMs": 0.2,
+      "firstDrawMs": 24.5,
+      "contextMs": 22,
+      "geometryMs": 20.4,
+      "drawnNodes": 10000,
+      "heapUsedMiB": 26.712413787841797
+    },
+    {
+      "nodes": 50000,
+      "edges": 100000,
+      "mode": "frontier",
+      "syntheticIndexAndControllerWallMs": 2287.3491999926046,
+      "modeInitializationWallMs": 74.28840000648052,
+      "frameIntervalsMs": [
+        31.199999928474426, 48.60000002384186, 19.299999952316284, 18.600000023841858, 20,
+        21.300000071525574, 24.799999952316284, 21.299999952316284, 17.600000023841858,
+        23.800000071525574, 20.899999976158142, 16.600000023841858
+      ],
+      "cpuDrawMs": 14.9,
+      "firstDrawMs": 0,
+      "contextMs": 0,
+      "geometryMs": 0,
+      "drawnNodes": 1,
+      "heapUsedMiB": 130.51793766021729
+    },
+    {
+      "nodes": 50000,
+      "edges": 100000,
+      "mode": "dense",
+      "syntheticIndexAndControllerWallMs": 2287.3491999926046,
+      "modeInitializationWallMs": 100.03830003552139,
+      "frameIntervalsMs": [
+        19.90000009536743, 14.899999976158142, 16.699999928474426, 12.5, 15.800000071525574,
+        18.699999928474426, 11.300000071525574, 18.199999928474426, 23.100000023841858,
+        28.600000023841858, 18.799999952316284, 48.200000047683716
+      ],
+      "cpuDrawMs": 47.1,
+      "firstDrawMs": 0,
+      "contextMs": 0,
+      "geometryMs": 0,
+      "drawnNodes": 640,
+      "heapUsedMiB": 146.2430191040039
+    },
+    {
+      "nodes": 50000,
+      "edges": 100000,
+      "mode": "cluster",
+      "syntheticIndexAndControllerWallMs": 2287.3491999926046,
+      "modeInitializationWallMs": 405.4368999786675,
+      "frameIntervalsMs": [
+        95.79999995231628, 106.30000007152557, 66.29999995231628, 73.39999997615814,
+        46.39999997615814, 47.700000047683716, 35.39999997615814, 21.700000047683716,
+        18.699999928474426, 20.700000047683716, 17.700000047683716, 18.399999976158142
+      ],
+      "cpuDrawMs": 17.3,
+      "firstDrawMs": 0,
+      "contextMs": 0,
+      "geometryMs": 0,
+      "drawnNodes": 809,
+      "heapUsedMiB": 154.97726821899414
+    },
+    {
+      "nodes": 50000,
+      "edges": 100000,
+      "mode": "galaxy",
+      "syntheticIndexAndControllerWallMs": 2287.3491999926046,
+      "modeInitializationWallMs": 25690.22720004432,
+      "frameIntervalsMs": [
+        1.1999999284744263, 9.900000095367432, 16.59999990463257, 16.100000023841858,
+        18.600000023841858, 14.899999976158142, 16.300000071525574, 17.5, 16.09999990463257,
+        17.40000009536743, 16.699999928474426, 16
+      ],
+      "cpuDrawMs": 0.3,
+      "firstDrawMs": 21.8,
+      "contextMs": 25580.8,
+      "geometryMs": 40.6,
+      "drawnNodes": 50000,
+      "heapUsedMiB": 79.96426296234131
+    }
+  ]
+}

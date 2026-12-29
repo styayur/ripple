@@ -9,7 +9,7 @@ root = Path(__file__).resolve().parents[1]
 output = root / 'reports' / 'browser'
 observations = []
 parser = argparse.ArgumentParser()
-parser.add_argument('--size', nargs='+', type=int, default=[1000,10000,50000])
+parser.add_argument('--size', nargs='+', type=int, default=[32,1000,10000,50000])
 sizes = parser.parse_args().size
 with sync_playwright() as p:
     browser = p.chromium.launch(headless=True, args=['--enable-webgl', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-precise-memory-info'])

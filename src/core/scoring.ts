@@ -14,7 +14,7 @@ function match(node: GraphNode, term: QueryTerm): { value: number; field: string
     ['title', [node.title], 1],
     ['alias', node.aliases, 0.95],
     ['tag', node.tags.map((tag) => tag.replace(/^#/, '')), 0.9],
-    ['path', [node.id], 0.55],
+    ['path', [node.path ?? node.id], 0.55],
     ['metadata', node.metadata, 0.45],
     ['content', [node.content], 0.35],
   ];

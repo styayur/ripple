@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="theme-color" content="#126762" />
+    <title>Ripple — Spatial Intelligence for Markdown</title>
+    <link rel="icon" href="./mark.svg" />
+    <link rel="manifest" href="./app.webmanifest" />
+    <link rel="stylesheet" href="./app.css" />
+    <script defer src="./app.js"></script>
+  </head>
+  <body>
+    <noscript>Ripple requires JavaScript. 使用 Ripple 需要启用 JavaScript。</noscript>
+    <header>
+      <div class="brand"><img src="./mark.svg" alt="" width="29" height="29" />Ripple</div>
+      <div id="workspace"></div>
+      <div class="search">
+        <input id="query" type="search" maxlength="512" autocomplete="off" spellcheck="false" /><kbd
+          >/</kbd
+        >
+      </div>
+      <nav id="tools"></nav>
+    </header>
+    <main>
+      <aside id="library">
+        <div class="heading" id="library-head"></div>
+        <div id="files"></div>
+      </aside>
+      <section id="stage">
+        <div id="surface"></div>
+        <div id="modebar"></div>
+        <div id="empty"></div>
+        <div id="camera"></div>
+        <div id="message" role="alert" hidden></div>
+      </section>
+      <aside id="inspector" hidden>
+        <div id="grip" role="separator" aria-orientation="vertical" tabindex="0"></div>
+        <div id="details"></div>
+      </aside>
+    </main>
+    <footer>
+      <div id="counts" role="status"></div>
+      <div id="threshold"></div>
+      <div id="save-state"></div>
+    </footer>
+    <dialog id="popup"></dialog>
+    <dialog id="loading"></dialog>
+    <input type="file" accept=".md,.markdown,.mdown,.zip" multiple id="documents" hidden />
+    <input type="file" multiple webkitdirectory id="folder" hidden />
+    <input type="file" accept=".json" id="backup" hidden />
+  </body>
+</html>

@@ -1,4 +1,16 @@
-# Unified Graph Workspace
+# Ripple · Spatial Intelligence for Markdown
+
+## Host boundaries in 0.3
+
+Web and Chrome use the same workbench in `src/standalone`. The Web host registers a static offline cache. Chrome packages a toolbar worker and side panel with no content scripts. The Obsidian entry point, VaultIndex and ItemView adapt official metadata and lifecycle events. Shared TypeScript compiles without SDK declarations. The browser build rejects host modules and unreviewed runtime dependencies. The retired preview UI, controls, metadata reader and styles had no live entry point. Detection adapters, state manager and the preview coordinate function still have contract tests and stay outside the bundles.
+
+The file picker or drop handler supplies user-selected blobs. A dedicated worker enforces [input limits](MARKDOWN.md), parses changed documents, resolves links against the collection and computes graph analysis. An identical import short-circuits. A changed target may affect other files, so link resolution and topology refresh across the collection. The worker stages its result before a single IndexedDB transaction. Cancelling terminates the worker. [Portable state](WORKSPACE.md) stores raw sources independently of derived graphs and caches.
+
+Each opaque document ID identifies one graph node. Its path and title are independent. The catalog keeps ordered references, headings and diagnostics. Relation IDs identify ordered endpoints. Future section nodes can refer to the parent ID and heading separately. Browser snapshot revisions are local to one controller lifetime. The controller commits only after successful staging. The Obsidian adapter retains the incremental GraphIndex.
+
+All hosts share scoring, adjacency, layouts and renderer registry. The shortest path uses only visible links and respects syntax and minimum weight. Canvas picking searches nearby projected cells. Labels avoid occupied boxes. Large Canvas batches request a CPU-friendly backing store following [software rendering measurements](PERFORMANCE.md). Web and Chrome supply a same-origin layout worker. The Obsidian bundle retains a self-contained worker. Mode changes cancel pending frames and release workers, controls, GPU objects, textures and listeners.
+
+## Obsidian architecture inherited from 0.2
 
 Ripple owns its graph state. No other graph plugin is required. The 0.1
 read-only/detection adapters remain regression-tested source modules but are

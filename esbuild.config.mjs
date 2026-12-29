@@ -63,4 +63,5 @@ if (process.argv.includes('--watch')) {
   );
   for (const name of ['main.js', 'manifest.json', 'styles.css'])
     await copyFile(name, `dist/${name}`);
+  await import('./scripts/standalone.mjs');
 }

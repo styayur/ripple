@@ -1,0 +1,63 @@
+{
+  "node": "v22.24.0",
+  "platform": "win32",
+  "note": "In-memory UTF-8 source strings, 4–256 repetitions, mixed short/12-link/local/long-range/no-outgoing. No disk/Worker transfer/DOM, GC or peak GPU measurement. Single run.",
+  "results": [
+    {
+      "size": 32,
+      "edges": 127,
+      "parseResolveMs": 18.616300000000024,
+      "oneEditMs": 1.4762999999999238,
+      "repeatMs": 1.0792000000000144,
+      "fullRebuildAndCompareMs": 5.345000000000027,
+      "controllerMs": 4.217300000000023,
+      "queryMs": 2.497799999999984,
+      "cachedMs": 0.06790000000000873,
+      "positionLookup1000Ms": 0.25149999999996453,
+      "controllerSwitch400Ms": 0.14409999999998035,
+      "heapDeltaMiB": 1.6623916625976562
+    },
+    {
+      "size": 1000,
+      "edges": 3800,
+      "parseResolveMs": 82.50210000000004,
+      "oneEditMs": 27.439200000000028,
+      "repeatMs": 25.925199999999904,
+      "fullRebuildAndCompareMs": 90.70490000000007,
+      "controllerMs": 45.87849999999992,
+      "queryMs": 10.702099999999973,
+      "cachedMs": 0.42669999999998254,
+      "positionLookup1000Ms": 0.1869000000001506,
+      "controllerSwitch400Ms": 0.06999999999993634,
+      "heapDeltaMiB": 13.998092651367188
+    },
+    {
+      "size": 10000,
+      "edges": 38000,
+      "parseResolveMs": 509.7584999999999,
+      "oneEditMs": 268.6957,
+      "repeatMs": 248.70209999999997,
+      "fullRebuildAndCompareMs": 511.8101999999999,
+      "controllerMs": 348.0479,
+      "queryMs": 73.62040000000025,
+      "cachedMs": 1.7145000000000437,
+      "positionLookup1000Ms": 0.345299999999952,
+      "controllerSwitch400Ms": 0.04539999999997235,
+      "heapDeltaMiB": 134.47490692138672
+    },
+    {
+      "size": 50000,
+      "edges": 190000,
+      "parseResolveMs": 2040.1095999999998,
+      "oneEditMs": 1003.3262999999997,
+      "repeatMs": 1042.5416000000005,
+      "fullRebuildAndCompareMs": 2112.9520999999995,
+      "controllerMs": 2197.7440000000006,
+      "queryMs": 332.53390000000036,
+      "cachedMs": 10.505999999999403,
+      "positionLookup1000Ms": 0.5416999999997643,
+      "controllerSwitch400Ms": 0.0478000000002794,
+      "heapDeltaMiB": 493.2318801879883
+    }
+  ]
+}
