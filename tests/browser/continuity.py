@@ -351,8 +351,11 @@ def soak(browser,work):
         if args.duration:
             expect(page.locator("#counts")).to_contain_text("1000 links")
             expect(page.locator(".file",has_text=f"Round {i}")).to_have_count(1)
-            target=t+(i+1)*args.duration/args.cycles
-            page.wait_for_timeout(max(180,(target-time.monotonic())*1000))
+            # Both timestamps are checked independently by assess.py. Windows
+            # can adjust UTC during a multi-hour monotonic run.
+            due=(i+1)*args.duration/args.cycles
+            remaining=max(t+due-time.monotonic(), start+due-time.time())
+            page.wait_for_timeout(max(180,remaining*1000+(50 if i+1==args.cycles else 0)))
         else:page.wait_for_timeout(180)
         sample=page.evaluate("metrics()")
         sample.update({m["name"]:m["value"] for m in session.send("Performance.getMetrics")["metrics"]
@@ -368,7 +371,7 @@ def soak(browser,work):
             assert sample["workerScripts"]==["indexer.js","layout.js"]
         assert sample["workers"]==(2 if args.duration else 1) and sample["canvases"]==1 and sample["contexts"]==0 and sample["stale"]==0,sample
         assert sample["globals"]==samples[0]["globals"],sample
-    assert time.monotonic()-t>=args.duration
+    assert time.monotonic()-t>=args.duration and time.time()-start>=args.duration
     (out/"lifetime.json").write_text(json.dumps(samples,indent=2))
     (out/"workload.json").write_text(json.dumps(dict(start=start,end=time.time(),nodes=count,cycles=args.cycles,
         minimumSeconds=args.duration,modeChanges=4*args.cycles,archiveHash=hashlib.sha256(args.web.read_bytes()).hexdigest())))
