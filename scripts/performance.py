@@ -10,7 +10,7 @@ from pathlib import Path
 parser = argparse.ArgumentParser()
 parser.add_argument("folder", type=Path)
 parser.add_argument("--runs", type=int, default=5)
-parser.add_argument("--candidate",default="0.4.0-final")
+parser.add_argument("--candidate",default="0.4.0-rc")
 args = parser.parse_args()
 points = defaultdict(list)
 environments = {}
