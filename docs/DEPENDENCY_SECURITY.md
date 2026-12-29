@@ -30,3 +30,7 @@ The dependency refresh was exercised in an isolated real Obsidian profile and
 synthetic vault, with 13 host checks, 64 unit tests and 12 browser fixture checks.
 The acceptance record and lockfile hash are in `docs/evidence/obsidian-v0.2.json`.
 Historical acceptance is retained separately. No existing user vault was opened.
+
+## 0.4.0 review
+
+The runtime and development package lists and all locked dependency versions remain unchanged. TXT, HTML and bounded PDF extraction use original TypeScript under MPL-2.0 and browser primitives. No PDF runtime, OCR, network loader or executable document actions are present. The parser budgets and unsupported inputs are listed in [formats](MARKDOWN.md). Extraction runs off the UI thread. Use source-built package sizes from the release manifest for the payload comparison. Browser release checks validate the schema assets and retain the existing input allowlist and notices. CI uses pinned Node 24 action revisions while testing the application on Node 22. An isolated validation command uses jsonschema 4.25.1 outside the shipped runtime.

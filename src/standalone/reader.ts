@@ -49,7 +49,8 @@ export function preview(
     ]);
     for (const part of event.data.pieces) {
       if (part.close) {
-        if (allowed.has(part.tag) || part.tag === 'a') current = current.parentElement ?? container;
+        if (allowed.has(part.tag) || part.tag === 'a')
+          current = current === container ? container : (current.parentElement ?? container);
         continue;
       }
       if (part.tag === 'text') {
@@ -80,6 +81,6 @@ export function preview(
         .find((item) => item.dataset.anchor === anchor)
         ?.scrollIntoView({ block: 'start' });
   };
-  worker.postMessage({ preview: doc.text });
+  worker.postMessage({ preview: doc.text, path: doc.path });
   return () => worker.terminate();
 }

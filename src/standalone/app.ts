@@ -13,6 +13,10 @@ import { el, $, button, select, download, svg } from './dom';
 import { dropped, selected, sample } from './files';
 import { preview } from './reader';
 
+import { scanFolder } from '../documents/folders';
+import type { ReadDirectory } from '../documents/folders';
+import type { Binding } from '../workspace/portable';
+import { documents, graphJSON, sourceCSV } from '../documents/exchange';
 const chinese = navigator.language.startsWith('zh');
 let w = fresh(chinese ? '工作区' : 'Workspace', chinese ? 'zh' : 'en');
 const t = (en: string, zh: string) => (w.settings.lang === 'zh' ? zh : en);
@@ -46,7 +50,12 @@ const current = () => [...c.selected].at(-1);
 function notice(message: unknown, permanent = false) {
   const bar = $('message');
   clearTimeout(messageTimer);
-  bar.textContent = String(message);
+  bar.textContent = String(message).includes('QuotaExceeded')
+    ? t(
+        'Storage full. Export a backup and free space before retrying.',
+        '本地存储空间不足。请先导出备份，清理空间后重试。',
+      )
+    : String(message);
   bar.hidden = !message;
   if (!permanent) messageTimer = window.setTimeout(() => (bar.hidden = true), 5000);
 }
@@ -83,7 +92,12 @@ function schedule() {
   saveTimer = window.setTimeout(() => void save(), 350);
 }
 
-async function index(job: Job, drop?: DataTransfer, activate = false) {
+let retained: Worker | undefined;
+function discardWorker() {
+  retained?.terminate();
+  retained = undefined;
+}
+async function index(job: Job, drop?: DataTransfer, activate = false, folder?: ReadDirectory) {
   if (busy) return;
   busy = true;
   clearTimeout(saveTimer);
@@ -111,16 +125,71 @@ async function index(job: Job, drop?: DataTransfer, activate = false) {
     await saving;
     if (job.workspace.id === w.id) job.workspace.revision = w.revision;
     if (dropping) job.files = await dropping;
+    if (folder)
+      job.files = await scanFolder(folder, abort.signal, (n) => {
+        count.textContent = String(n);
+      });
+    if (
+      job.sync &&
+      job.files &&
+      !job.files.length &&
+      !job.workspace.bindings.some((b) => b.root === job.sync!.root)
+    )
+      throw Error(t('No supported files', '没有可导入的文档'));
     abort.signal.throwIfAborted();
     const result = await new Promise<Result>((resolve, reject) => {
-      worker = new Worker('./indexer.js');
+      const reuse =
+        !!retained && job.previous === catalog && job.workspace.id === w.id && !job.backup;
+      if (!reuse) discardWorker();
+      worker = retained ?? new Worker('./indexer.js');
+      retained = undefined;
       abort.signal.addEventListener('abort', () => reject(abort.signal.reason), { once: true });
       worker.onerror = (event) => {
         event.preventDefault();
         reject(Error(t('Index worker unavailable', '索引线程不可用')));
       };
       worker.onmessage = ({ data }) => {
-        if (data.unchanged) {
+        if (data.patch) {
+          const docs = new Map(catalog.docs),
+            refs = new Map(catalog.refs);
+          for (const [i, id] of data.affected.entries()) {
+            docs.set(id, data.docs[i]);
+            refs.set(id, data.refs[i]);
+          }
+          const changed = new Map<string, (typeof w.sources)[number]>(
+            data.sources.map((s: (typeof w.sources)[number]) => [s.id, s]),
+          );
+          const sources = w.sources.map((s) => {
+            const item = changed.get(s.id);
+            changed.delete(s.id);
+            return item ?? s;
+          });
+          sources.push(...changed.values());
+          const replacements = new Map<string, (typeof catalog.snapshot.nodes)[number]>(
+            data.nodes.map((n: (typeof catalog.snapshot.nodes)[number]) => [n.id, n]),
+          );
+          const nodes = catalog.snapshot.nodes.map((n) => replacements.get(n.id) ?? n);
+          resolve({
+            workspace: { ...job.workspace, sources },
+            catalog: {
+              docs,
+              refs,
+              affected: data.affected,
+              changed: data.changed,
+              duplicates: data.duplicates,
+              topologyChanged: false,
+              snapshot: {
+                ...catalog.snapshot,
+                nodes,
+                revision: data.revision,
+                updatedAt: data.updatedAt,
+              },
+            },
+            analysis: c.analysis,
+          });
+          return;
+        }
+        if (data.unchanged || data.identical) {
           resolve(data);
           return;
         }
@@ -135,24 +204,49 @@ async function index(job: Job, drop?: DataTransfer, activate = false) {
       };
       const previous = job.previous;
       worker.postMessage(
-        previous ? { ...job, previous: { ...emptyCatalog(), docs: previous.docs } } : job,
+        reuse
+          ? {
+              ...job,
+              previous: undefined,
+              reuse,
+              workspace: {
+                ...job.workspace,
+                ...(job.files ? { sources: [] } : {}),
+                positions: job.files ? [] : job.workspace.positions,
+              },
+            }
+          : previous
+            ? { ...job, previous: { ...emptyCatalog(), docs: previous.docs } }
+            : job,
       );
     });
-    worker?.terminate();
+    const keep = () => {
+      if (worker && w.sources.length >= 1000) {
+        worker.onmessage = null;
+        worker.onerror = () => discardWorker();
+        retained = worker;
+        worker = undefined;
+      }
+    };
     if ('unchanged' in result) {
+      keep();
       notice(t('Already imported', '已导入') + ' · ' + result.unchanged);
-      return;
+      return true;
     }
-    const next = result.workspace,
-      controller = new WorkspaceController();
+    const next = result.workspace;
+    if (job.files && job.previous) next.positions = job.workspace.positions;
+    const stable = result.analysis === c.analysis;
+    const controller = stable ? c : new WorkspaceController();
     const settings = next.settings;
-    controller.coloring = settings.color;
-    controller.minWeight = settings.weight;
-    controller.relation = settings.relation;
-    controller.filter = { query: next.query, threshold: next.threshold, strategy: 'strict' };
-    controller.update(result.catalog.snapshot, result.analysis);
-    applyView(next, controller);
-    const normalized = capture(next, controller);
+    if (!stable) {
+      controller.coloring = settings.color;
+      controller.minWeight = settings.weight;
+      controller.relation = settings.relation;
+      controller.filter = { query: next.query, threshold: next.threshold, strategy: 'strict' };
+      controller.update(result.catalog.snapshot, result.analysis);
+      applyView(next, controller);
+    }
+    const normalized = stable ? next : capture(next, controller);
     abort.signal.throwIfAborted();
     cancel.disabled = true;
     loading.oncancel = (e) => e.preventDefault();
@@ -160,19 +254,36 @@ async function index(job: Job, drop?: DataTransfer, activate = false) {
       await store.change(normalized, activate ? 'activate' : 'replace');
       if (!activate) normalized.revision++;
     }
-    renderer?.dispose();
-    renderer = undefined;
-    c.dispose();
-    c = controller;
+    if (stable) controller.update(result.catalog.snapshot, result.analysis);
+    else {
+      renderer?.dispose();
+      renderer = undefined;
+      c.dispose();
+      c = controller;
+    }
     w = normalized;
     catalog = result.catalog;
+    keep();
     page = 0;
     showInspector = !!current();
     openReader = false;
     if (narrow.matches) showFiles = false;
     if (job.files || job.previous) channel?.postMessage(w.id);
-    render();
-    if (job.files)
+    if (stable) {
+      refresh();
+      saved();
+    } else render();
+    if (result.diff) {
+      const d = result.diff;
+      notice(
+        [
+          t('Added', '新增') + ' ' + d.added,
+          t('Edited', '修改') + ' ' + d.updated,
+          t('Moved', '移动') + ' ' + d.moved,
+          t('Removed', '删除') + ' ' + d.removed,
+        ].join(' · '),
+      );
+    } else if (job.files)
       notice(
         t('Updated', '已更新') +
           ' ' +
@@ -182,6 +293,7 @@ async function index(job: Job, drop?: DataTransfer, activate = false) {
           ' ' +
           catalog.duplicates,
       );
+    return true;
   } catch (error) {
     if (!abort.signal.aborted) notice(error, true);
   } finally {
@@ -248,9 +360,11 @@ function confirmDelete(title: string, run: () => void) {
   );
 }
 async function removeWorkspace() {
+  discardWorker();
   clearTimeout(saveTimer);
   await saving;
   if (store && w.revision) await store.change(w, 'delete');
+  for (const b of w.bindings) sessionFolders.delete(folderKey(b.root));
   channel?.postMessage(w.id);
   renderer?.dispose();
   renderer = undefined;
@@ -264,7 +378,21 @@ async function removeWorkspace() {
 async function switchTo(id: string) {
   if (!store) return;
   await save();
-  const workspace = await store.load(id);
+  let workspace;
+  try {
+    workspace = await store.load(id);
+  } catch (error) {
+    dialog(t('Cannot open workspace', '无法打开工作区'));
+    popup.append(
+      el('p', String(error)),
+      button(
+        t('Recover sources in a new workspace', '将原文恢复到新工作区'),
+        () => guard(store!.recover(id).then((workspace) => index({ workspace }))),
+        'refresh',
+      ),
+    );
+    return;
+  }
   await index({ workspace }, undefined, true);
 }
 function guard(promise: Promise<unknown>) {
@@ -333,11 +461,179 @@ async function workspaces() {
     }
   }
 }
+const picker = (
+  window as Window & { showDirectoryPicker?: (o: { mode: 'read' }) => Promise<ReadDirectory> }
+).showDirectoryPicker;
+const sessionFolders = new Map<string, ReadDirectory>();
+const folderKey = (root: string) => w.id + '/' + root;
+async function syncFolder(binding?: Binding, auto = false, reselect = false) {
+  if (busy) return;
+  const id = w.id;
+  let folder: ReadDirectory | undefined;
+  if (binding && !reselect) {
+    folder =
+      sessionFolders.get(folderKey(binding.root)) ??
+      ((await store?.handle(id, binding.root)) as ReadDirectory | undefined);
+    if (folder) {
+      let permission = await folder.queryPermission({ mode: 'read' });
+      if (permission !== 'granted' && !auto)
+        permission = await folder.requestPermission({ mode: 'read' });
+      if (id !== w.id) return;
+      if (permission !== 'granted') {
+        binding.permission = permission;
+        schedule();
+        notice(
+          t('Folder access expired. Reselect to reconnect.', '目录授权失效，请重新选择目录。'),
+          true,
+        );
+        return;
+      }
+    }
+  }
+  if (!folder) {
+    if (auto) {
+      if (binding) {
+        binding.permission = 'reselect';
+        schedule();
+      }
+      return;
+    }
+    if (!picker) {
+      const input = el('input');
+      input.type = 'file';
+      input.multiple = true;
+      input.setAttribute('webkitdirectory', '');
+      input.onchange = () => {
+        const files = selected(input.files!);
+        if (!files.length) {
+          notice(t('No supported files. Local copies kept.', '没有可导入文件，已保留本地副本。'));
+          return;
+        }
+        const root = safePath(files[0]!.path).split('/')[0]!;
+        if (w.id !== id || !validFolder(root, binding)) return;
+        void index({
+          workspace: capture(w, c),
+          previous: catalog,
+          files,
+          sync: { root, permission: 'reselect' },
+        });
+      };
+      input.click();
+      return;
+    }
+    try {
+      folder = await picker.call(window, { mode: 'read' });
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return;
+      throw e;
+    }
+  }
+  const root = safePath(folder.name);
+  if (id !== w.id || busy || !validFolder(root, binding)) return;
+  const success = await index(
+    { workspace: capture(w, c), previous: catalog, sync: { root, permission: 'granted' } },
+    undefined,
+    false,
+    folder,
+  );
+  if (success && id === w.id) {
+    sessionFolders.set(folderKey(root), folder);
+    if (auto) return;
+    try {
+      await store?.remember(id, root, folder);
+    } catch {
+      const b = w.bindings.find((item) => item.root === root);
+      if (b) b.permission = 'reselect';
+      schedule();
+      notice(t('Reselect this folder after reload.', '下次打开时请重新选择目录。'));
+    }
+  }
+}
+function validFolder(root: string, binding?: Binding) {
+  if (binding ? binding.root !== root : w.bindings.some((b) => b.root === root)) {
+    notice(
+      t(
+        'Use a distinct root name or reselect the matching folder.',
+        '请使用不同的根目录名，或重新选择对应目录。',
+      ),
+      true,
+    );
+    return false;
+  }
+  return true;
+}
+function folders() {
+  dialog(t('Local folders', '本地目录'));
+  popup.append(
+    el(
+      'p',
+      t(
+        'Read-only scans. A completed refresh removes missing local copies. No background file watcher.',
+        '只读扫描。刷新完成后移除已消失文件的本地副本。没有后台文件监听。',
+      ),
+    ),
+    button(t('Bind folder', '绑定目录'), () => guard(syncFolder()), 'folder'),
+  );
+  for (const b of w.bindings) {
+    const focus = el('input');
+    focus.type = 'checkbox';
+    focus.checked = b.focus;
+    const label = el('label', t('Check on focus', '回到页面时检查'), 'row');
+    label.append(focus);
+    focus.onchange = () => {
+      b.focus = focus.checked;
+      schedule();
+    };
+    const status = {
+      granted: t('Granted', '已授权'),
+      denied: t('Denied', '已拒绝'),
+      prompt: t('Ask again', '需重新授权'),
+      reselect: t('Reselect', '需重选'),
+    };
+    popup.append(
+      el('h3', b.root + ' · ' + b.members.length + ' · ' + status[b.permission]),
+      button(t('Refresh', '刷新') + ' ' + b.root, () => guard(syncFolder(b)), 'refresh'),
+      button(
+        t('Reselect', '重新选择') + ' ' + b.root,
+        () => guard(syncFolder(b, false, true)),
+        'folder',
+      ),
+      label,
+      button(
+        t('Disconnect', '断开') + ' ' + b.root,
+        () => {
+          sessionFolders.delete(folderKey(b.root));
+          if (store) guard(store.remember(w.id, b.root));
+          w.bindings = w.bindings.filter((item) => item !== b);
+          schedule();
+          folders();
+        },
+        'close',
+      ),
+    );
+  }
+}
+let scanning = false;
+window.addEventListener('focus', () => {
+  if (scanning || busy || popup.open || !w.bindings.some((b) => b.focus)) return;
+  const id = w.id;
+  scanning = true;
+  guard(
+    (async () => {
+      try {
+        for (const b of w.bindings)
+          if (b.focus && w.id === id && !popup.open && !busy) await syncFolder(b, true);
+      } finally {
+        scanning = false;
+      }
+    })(),
+  );
+});
 function importDialog() {
   dialog(t('Import documents', '导入文档'));
   popup.append(
     button(
-      t('Markdown files or ZIP', 'Markdown 文件或 ZIP'),
+      t('Markdown, TXT, HTML, PDF or ZIP', 'Markdown、TXT、HTML、PDF 或 ZIP'),
       () => {
         popup.close();
         $('documents').click();
@@ -345,6 +641,28 @@ function importDialog() {
       'note',
     ),
   );
+  popup.append(
+    button(
+      t('Import source JSON or CSV into a new workspace', '将原文 JSON 或 CSV 导入新工作区'),
+      () => {
+        const input = el('input');
+        input.type = 'file';
+        input.accept = '.json,.csv';
+        input.onchange = () => {
+          const collection = input.files?.[0];
+          if (collection)
+            guard(
+              save().then(() =>
+                index({ workspace: fresh(t('Imported', '已导入'), w.settings.lang), collection }),
+              ),
+            );
+        };
+        input.click();
+      },
+      'import',
+    ),
+  );
+  popup.append(button(t('Local folders', '本地目录'), folders, 'folder'));
   if ('webkitdirectory' in $('folder'))
     popup.append(
       button(
@@ -387,6 +705,40 @@ function settingsDialog() {
   exclusions.placeholder = 'Archive/\nDrafts/Note.md';
   const excluded = el('label', t('Exclude paths, one per line', '排除路径，每行一条'));
   excluded.append(exclusions);
+  const advanced = el('details');
+  advanced.append(el('summary', t('Inferred relations and weights', '推断关系与权重')));
+  const infer = el('input');
+  infer.type = 'checkbox';
+  infer.checked = s.inferred;
+  const label = el(
+    'label',
+    t(
+      'Shared tags and metadata. Text similarity needs body indexing.',
+      '共享标签和元数据。文本相似度需开启正文索引。',
+    ),
+    'row',
+  );
+  label.append(infer);
+  advanced.append(label);
+  const weights = new Map<keyof Settings['weights'], HTMLInputElement>();
+  for (const [key, name] of [
+    ['markdown', t('Direct links', '直接引用')],
+    ['wiki', 'WikiLink'],
+    ['tag', t('Tag', '标签')],
+    ['metadata', t('Property', '元数据')],
+    ['similarity', t('Text similarity', '文本相似度')],
+  ] as const) {
+    const row = el('label', name, 'row'),
+      field = el('input');
+    field.type = 'number';
+    field.value = String(s.weights[key]);
+    field.min = '1';
+    field.max = '100';
+    field.required = true;
+    row.append(field);
+    advanced.append(row);
+    weights.set(key, field);
+  }
   const error = el('p', '', 'danger');
   popup.append(
     select<Settings['theme']>(
@@ -427,18 +779,32 @@ function settingsDialog() {
         ['all', t('All', '全部')],
         ['markdown', 'Markdown'],
         ['wiki', 'WikiLink'],
+        ['explicit', t('Direct links', '直接引用')],
+        ['tag', t('Inferred · tag', '推断 · 标签')],
+        ['metadata', t('Inferred · property', '推断 · 元数据')],
+        ['similarity', t('Inferred · similarity', '推断 · 相似度')],
       ],
       (v) => (s.relation = v),
     ),
     weight,
     bodyLabel,
     excluded,
+    advanced,
     error,
     button(
       t('Apply', '应用'),
       () => {
         try {
           s.body = body.checked;
+          s.inferred = infer.checked;
+          for (const [key, field] of weights) {
+            if (!field.checkValidity()) throw Error(t('Use weights 1–100', '权重范围为 1 到 100'));
+            s.weights[key] = Number(field.value);
+          }
+          if (['tag', 'metadata', 'similarity'].includes(s.relation) && !s.inferred)
+            throw Error(t('Enable inferred relations first.', '请先开启推断关系。'));
+          if (s.relation === 'similarity' && !s.body)
+            throw Error(t('Enable body indexing first.', '请先开启正文索引。'));
           s.weight = Number(threshold.value);
           if (!threshold.checkValidity() || !s.weight)
             throw Error(t('Use 1–10000', '请输入 1 到 10000'));
@@ -450,6 +816,8 @@ function settingsDialog() {
           popup.close();
           if (
             w.settings.body !== s.body ||
+            w.settings.inferred !== s.inferred ||
+            JSON.stringify(w.settings.weights) !== JSON.stringify(s.weights) ||
             w.settings.exclude.join('\n') !== s.exclude.join('\n')
           ) {
             void index({ workspace: { ...capture(w, c), settings: s }, previous: catalog });
@@ -473,13 +841,33 @@ function exportGraph() {
   dialog(t('Export graph', '导出图谱'));
   const { nodes, edges } = catalog.snapshot;
   popup.append(
+    button('JSON', () => download('graph.json', graphJSON(catalog)), 'export'),
     button(
-      'JSON',
+      t('Source JSON (includes text)', '原文 JSON（含正文）'),
+      () => download('sources.json', documents(catalog)),
+      'export',
+    ),
+    button(
+      t('Source CSV (includes text)', '原文 CSV（含正文）'),
+      () => download('sources.csv', sourceCSV([...catalog.docs.values()])),
+      'export',
+    ),
+    button(
+      t('Query results', '查询结果'),
       () =>
-        download('graph.json', {
-          nodes: nodes.map((node) => ({ ...node, content: undefined })),
-          edges,
-        }),
+        download(
+          'results.json',
+          c.visible.scores
+            .filter((s) => c.visible.ids.has(s.id))
+            .sort((a, b) => b.total - a.total)
+            .map((s) => ({
+              version: 1,
+              id: s.id,
+              score: s.total,
+              reasons: s.reasons,
+              query: c.filter.query,
+            })),
+        ),
       'export',
     ),
     button(
@@ -497,8 +885,17 @@ function exportGraph() {
         download(
           'links.csv',
           csv([
-            ['id', 'source', 'target', 'format', 'weight'],
-            ...edges.map((e) => [e.id!, e.source, e.target, e.formats!.join('|'), e.weight!]),
+            ['id', 'source', 'target', 'format', 'weight', 'inferred', 'confidence', 'explanation'],
+            ...edges.map((e) => [
+              e.id!,
+              e.source,
+              e.target,
+              e.inference?.type ?? e.formats!.join('|'),
+              e.weight!,
+              String(!!e.inference),
+              e.inference?.confidence ?? 1,
+              e.inference?.explanation ?? 'Document reference',
+            ]),
           ]),
         ),
       'export',
@@ -506,7 +903,7 @@ function exportGraph() {
   );
 }
 function help() {
-  dialog('Ripple · 0.3.0');
+  dialog('Ripple · 0.4.0');
   const space = el('p');
   popup.append(
     el(
@@ -526,7 +923,7 @@ function help() {
     el(
       'p',
       t(
-        'Up to 50,000 Markdown files, 2 MiB each, 64 MiB total. Local copies in this browser. Delete a workspace to clear its data.',
+        'Up to 50,000 documents, 2 MiB each, 64 MiB total. Local copies in this browser. Delete a workspace to clear its data.',
         '最多 50,000 个文件，每个 2 MiB，合计 64 MiB。文档副本保存在本地浏览器，删除工作区可清理。',
       ),
     ),
@@ -545,6 +942,70 @@ function help() {
       }),
     );
 }
+function searches() {
+  dialog(t('Saved searches', '常用查询'));
+  const run = (text: string, threshold = 50) => {
+    popup.close();
+    query.value = text;
+    range.value = String(threshold);
+    filter();
+    query.focus();
+  };
+  if (c.filter.query)
+    popup.append(
+      button(
+        t('Save current query', '保存当前查询'),
+        () => {
+          const { query, threshold } = c.filter;
+          if (w.saved.length >= 50) {
+            notice(t('50 searches maximum', '最多保存 50 项'));
+            return;
+          }
+          if (!w.saved.some((s) => s.query === query && s.threshold === threshold))
+            w.saved.push({ query, threshold });
+          schedule();
+          searches();
+        },
+        'save',
+      ),
+    );
+  for (const item of w.saved) {
+    const row = el('div', '', 'row');
+    row.append(
+      button(
+        item.query + ' · ' + item.threshold + '%',
+        () => run(item.query, item.threshold),
+        'right',
+      ),
+      button(
+        t('Forget ', '移除 ') + item.query,
+        () => {
+          w.saved = w.saved.filter((s) => s !== item);
+          schedule();
+          searches();
+        },
+        'trash',
+        true,
+      ),
+    );
+    popup.append(row);
+  }
+  for (const [q, label] of [
+    ['is:orphan', t('Isolated documents', '孤立文档')],
+    ['is:broken', t('Broken links', '断裂链接')],
+    ['is:duplicate', t('Duplicate names', '同名文档')],
+  ] as const)
+    popup.append(button(label, () => run(q), 'search'));
+  popup.append(
+    el(
+      'p',
+      t(
+        'Try +tag:coast +title:"Tidal pools", link:Reef or title:=Estuaries. Use - to exclude.',
+        '示例 +tag:coast +title:"Tidal pools"、link:Reef 或 title:=Estuaries。用 - 排除。',
+      ),
+    ),
+  );
+}
 function commands() {
   dialog(t('Commands', '命令面板'));
   const field = el('input');
@@ -555,6 +1016,8 @@ function commands() {
   field.focus();
   const actions: [string, () => void][] = [
     [t('Import documents', '导入文档'), importDialog],
+    [t('Local folders', '本地目录'), folders],
+    [t('Saved searches', '常用查询'), searches],
     [t('Open sample in new workspace', '在新工作区打开示例'), openSample],
     [t('Workspaces', '工作区'), () => guard(workspaces())],
     [t('Save workspace', '保存工作区'), () => void save()],
@@ -631,6 +1094,7 @@ function header() {
   );
   $('library-head').replaceChildren(
     el('h2', t('Documents', '文档')),
+    button(t('Saved searches', '常用查询'), searches, 'search', true),
     button(
       t('Hide documents', '隐藏文档栏'),
       () => {
@@ -836,6 +1300,10 @@ function inspect(anchor?: string) {
         confirmDelete(doc.path, () => {
           const workspace = capture(w, c);
           workspace.sources = workspace.sources.filter((s) => s.id !== id);
+          workspace.bindings = workspace.bindings.map((b) => ({
+            ...b,
+            members: b.members.filter((m) => m !== id),
+          }));
           void index({ workspace, previous: catalog });
         }),
       'trash',
@@ -873,7 +1341,7 @@ function inspect(anchor?: string) {
       ),
     );
   }
-  const edges = c.visible.edges.filter((e) => e.source === id || e.target === id);
+  const edges = c.connections(id);
   area.append(el('h3', t('Connections', '关联') + ' · ' + edges.length));
   for (const e of edges.slice(0, 200)) {
     const out = e.source === id,
@@ -881,7 +1349,7 @@ function inspect(anchor?: string) {
     const b = button(
       catalog.docs.get(other)!.title,
       (event) => pick(other, event.ctrlKey || event.metaKey),
-      out ? 'arrow' : 'back',
+      e.inference ? 'cluster' : out ? 'arrow' : 'back',
       false,
       'connection',
     );
@@ -889,7 +1357,18 @@ function inspect(anchor?: string) {
     b.append(
       el(
         'small',
-        e.formats!.map((type) => (type === 'wiki' ? 'Wiki' : 'MD')).join('/') + ' ×' + e.weight,
+        e.inference
+          ? t('Inferred', '推断') +
+              ' · ' +
+              e.inference.explanation +
+              ' · ' +
+              Math.round(e.inference.confidence * 100) +
+              '%'
+          : e
+              .formats!.map((type) => (type === 'wiki' ? 'Wiki' : type === 'html' ? 'HTML' : 'MD'))
+              .join('/') +
+              ' ×' +
+              e.weight,
       ),
     );
     area.append(b);
@@ -935,6 +1414,7 @@ function list() {
     files.append(el('p', t('No documents in view', '当前视图没有文档')));
     return;
   }
+  const rank = new Map(c.visible.emptyQuery ? [] : c.visible.scores.map((s) => [s.id, s.total]));
   let previous: string | undefined;
   const frag = document.createDocumentFragment();
   for (const id of results.slice(200 * page, 200 * (page + 1))) {
@@ -959,7 +1439,8 @@ function list() {
     b.title = doc.path;
     b.setAttribute('aria-pressed', String(c.selected.has(id)));
     b.style.setProperty('--ink', c.colors.get(id) ?? 'var(--accent)');
-    if (!c.visible.emptyQuery) b.append(el('small', doc.path));
+    if (!c.visible.emptyQuery)
+      b.append(el('small', doc.path + ' · ' + Math.round((rank.get(id) ?? 0) * 100) + '%'));
     frag.append(b);
   }
   if (page)
@@ -1142,6 +1623,7 @@ document.onvisibilitychange = () => {
 };
 window.addEventListener('pagehide', (e) => {
   if (!e.persisted) {
+    discardWorker();
     renderer?.dispose();
     endPreview?.();
     channel?.close();

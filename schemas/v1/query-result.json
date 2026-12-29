@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://styayur.github.io/ripple/schemas/v1/query-result.json",
+  "title": "Ripple query-result v1",
+  "type": "object",
+  "required": ["version", "id", "query", "score", "reasons"],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^d-[a-zA-Z0-9-]{1,64}$"
+    },
+    "query": {
+      "type": "string",
+      "maxLength": 512
+    },
+    "score": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "reasons": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "additionalProperties": true
+}

@@ -68,8 +68,13 @@ for (const [index, name] of archives.entries()) {
     assert.deepEqual(mv3.permissions, ['sidePanel']);
     assert.ok(!mv3.host_permissions && !mv3.content_scripts);
   }
+  if (!index) assert.equal(Object.keys(zip).filter((p) => p.startsWith('schemas/v1/')).length, 5);
   for (const [file, bytes] of Object.entries(zip)) {
-    assert.match(file, /^[a-z0-9.-]+$/i);
+    if (file.startsWith('schemas/')) {
+      assert.match(file, /^schemas\/v1\/(document|node|query-result|relation|error)\.json$/);
+      assert.equal(target, 'web');
+      assert.deepEqual(Buffer.from(bytes), await readFile(file));
+    } else assert.match(file, /^[a-z0-9.-]+$/i);
     assert.deepEqual(Buffer.from(bytes), await readFile('reports/' + target + '/' + file));
     if (file.endsWith('.js')) new vm.Script(Buffer.from(bytes).toString(), { filename: file });
   }

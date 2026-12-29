@@ -12,13 +12,23 @@ export interface Settings {
   lang: 'en' | 'zh';
   color: Coloring;
   weight: number;
-  relation: 'all' | 'markdown' | 'wiki';
+  relation: 'all' | 'markdown' | 'wiki' | 'tag' | 'metadata' | 'similarity' | 'explicit';
+  weights: Record<'markdown' | 'wiki' | 'tag' | 'metadata' | 'similarity', number>;
+  inferred: boolean;
   exclude: string[];
   body: boolean;
 }
+export interface Binding {
+  root: string;
+  focus: boolean;
+  permission: 'granted' | 'prompt' | 'denied' | 'reselect';
+  members: string[];
+}
 export interface Workspace {
   format: 'ripple';
-  version: 2;
+  version: 3;
+  saved: { query: string; threshold: number }[];
+  bindings: Binding[];
   id: string;
   name: string;
   revision: number;
@@ -34,7 +44,9 @@ export interface Workspace {
 export function fresh(name: string, lang: Settings['lang'] = 'en'): Workspace {
   return {
     format: 'ripple',
-    version: 2,
+    version: 3,
+    saved: [],
+    bindings: [],
     id: crypto.randomUUID(),
     name,
     revision: 0,
@@ -44,6 +56,8 @@ export function fresh(name: string, lang: Settings['lang'] = 'en'): Workspace {
       color: 'folder',
       weight: 1,
       relation: 'all',
+      inferred: false,
+      weights: { markdown: 1, wiki: 1, tag: 1, metadata: 1, similarity: 1 },
       body: false,
       exclude: [],
     },
@@ -80,8 +94,20 @@ export function restore(value: unknown): Workspace {
     validateSources(data.sources);
     return data;
   }
-  check(value.version === 2 && !('index' in value));
-  const w = value as unknown as Workspace;
+  check(
+    (value.version === 2 || value.version === 3) && !('index' in value) && !('snapshot' in value),
+  );
+  const defaults = fresh(value.name);
+  check(isRecord(value.settings));
+  const w = (value.version === 2
+    ? {
+        ...value,
+        version: 3,
+        saved: [],
+        bindings: [],
+        settings: { ...value.settings, weights: defaults.settings.weights, inferred: false },
+      }
+    : value) as unknown as Workspace;
   check(
     typeof w.id === 'string' &&
       /^[a-f0-9-]{36}$/.test(w.id) &&
@@ -107,7 +133,15 @@ export function restore(value: unknown): Workspace {
       Number.isInteger(s.weight) &&
       s.weight >= 1 &&
       s.weight <= 10000 &&
-      ['all', 'wiki', 'markdown'].includes(s.relation) &&
+      ['all', 'wiki', 'markdown', 'tag', 'metadata', 'similarity', 'explicit'].includes(
+        s.relation,
+      ) &&
+      typeof s.inferred === 'boolean' &&
+      isRecord(s.weights) &&
+      Object.keys(defaults.settings.weights).every((key) => {
+        const n = s.weights[key as keyof Settings['weights']];
+        return Number.isInteger(n) && n >= 1 && n <= 100;
+      }) &&
       typeof s.body === 'boolean',
   );
   check(
@@ -120,6 +154,36 @@ export function restore(value: unknown): Workspace {
       w.selected.length <= ids.size &&
       w.selected.every((id) => ids.has(id)),
   );
+  check(Array.isArray(w.saved) && w.saved.length <= 50);
+  for (const entry of w.saved) {
+    check(
+      isRecord(entry) &&
+        typeof entry.query === 'string' &&
+        Number.isInteger(entry.threshold) &&
+        entry.threshold >= 0 &&
+        entry.threshold <= 100,
+    );
+    parseQuery(entry.query);
+  }
+  check(Array.isArray(w.bindings) && w.bindings.length <= 32);
+  const roots = new Set<string>(),
+    paths = new Map(w.sources.map((s) => [s.id, s.path]));
+  for (const item of w.bindings) {
+    check(
+      isRecord(item) &&
+        typeof item.root === 'string' &&
+        safePath(item.root) === item.root &&
+        !item.root.includes('/') &&
+        !roots.has(item.root) &&
+        typeof item.focus === 'boolean' &&
+        ['granted', 'prompt', 'denied', 'reselect'].includes(item.permission) &&
+        Array.isArray(item.members) &&
+        item.members.length <= ids.size &&
+        new Set(item.members).size === item.members.length &&
+        item.members.every((id) => paths.get(id)?.startsWith(item.root + '/')),
+    );
+    roots.add(item.root);
+  }
   check(isRecord(w.cameras));
   for (const [key, c] of Object.entries(w.cameras)) {
     check(

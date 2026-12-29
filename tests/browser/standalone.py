@@ -15,7 +15,7 @@ from playwright.sync_api import sync_playwright, expect
 root = Path(__file__).resolve().parents[2]
 parser = argparse.ArgumentParser()
 parser.add_argument("--site")
-parser.add_argument("--chrome", type=Path, default=root/"dist/ripple-chrome-0.3.0.zip")
+parser.add_argument("--chrome", type=Path, default=root/"dist/ripple-chrome-0.4.0.zip")
 parser.add_argument("--extra", action="store_true")
 parser.add_argument("--output", default="standalone")
 options = parser.parse_args()
@@ -132,7 +132,7 @@ def main_flow(page,label):
     page.keyboard.press("Escape")
     backup=download.value.path().read_bytes()
     data=json.loads(backup)
-    assert data["version"]==2 and len(data["sources"])==32 and data["cameras"]["dense"]["zoom"]>0
+    assert data["version"]==3 and data["bindings"]==[] and data["saved"]==[] and len(data["sources"])==32 and data["cameras"]["dense"]["zoom"]>0
     assert "index" not in data and "snapshot" not in data
     click(page,"Ocean atlas")
     click(page,"New workspace")
@@ -295,7 +295,7 @@ class Silent(SimpleHTTPRequestHandler):
 
 with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
     work=Path(tmp)
-    with zipfile.ZipFile(root/"dist/ripple-web-0.3.0.zip") as archive:
+    with zipfile.ZipFile(root/"dist/ripple-web-0.4.0.zip") as archive:
         archive.extractall(work/"ripple")
     server=ThreadingHTTPServer(("127.0.0.1",0),functools.partial(Silent,directory=tmp))
     threading.Thread(target=server.serve_forever,daemon=True).start()

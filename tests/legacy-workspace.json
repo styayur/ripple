@@ -1,0 +1,54 @@
+{
+  "format": "ripple",
+  "version": 2,
+  "id": "2a52caf9-9445-4d41-a2a6-bca4c0252f01",
+  "name": "Legacy 0.3",
+  "revision": 0,
+  "settings": {
+    "lang": "zh",
+    "theme": "light",
+    "color": "folder",
+    "weight": 1,
+    "relation": "all",
+    "body": true,
+    "exclude": []
+  },
+  "mode": "frontier",
+  "query": "title:旧版",
+  "threshold": 50,
+  "selected": ["d-1"],
+  "cameras": {
+    "dense": {
+      "x": 12,
+      "y": 13,
+      "z": 1,
+      "zoom": 0.5,
+      "targetX": 0,
+      "targetY": 0,
+      "targetZ": 0
+    }
+  },
+  "positions": [
+    [
+      "d-1",
+      {
+        "x": 12,
+        "y": 13,
+        "z": 0,
+        "pinned": true
+      }
+    ]
+  ],
+  "sources": [
+    {
+      "path": "档案/海.md",
+      "text": "# 旧版\n[[山]]",
+      "id": "d-1"
+    },
+    {
+      "path": "山.md",
+      "text": "海",
+      "id": "d-2"
+    }
+  ]
+}

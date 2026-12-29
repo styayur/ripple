@@ -72,3 +72,9 @@ tests; no bridge exception bypasses the strictness control.
 The view shows each term's winning field/weight plus L/P/D. Slider input is
 debounced for 100 ms; the engine caches the last query's scores. A graph refresh
 creates a new engine so cached topology cannot leak between snapshots.
+
+## Continuity query additions
+
+A leading + makes a term mandatory. Use = before a value for whole-field equality after normalization. A required match contributes one, and an unmet requirement excludes the document even at threshold zero. Quotes keep a phrase together. Unprefixed terms retain soft averaging and exclusions retain priority. The link field scores raw internal reference targets at 0.85. Use metadata for property text. The required is:broken predicate includes anchor warnings and ambiguity. is:orphan checks undirected degree and is:duplicate checks a shared normalized title or filename stem. Relevance sorts descending, then by path. Stored searches keep the text and threshold. The standalone provider API has no effect on these scores.
+
+用 + 指定必选条件，用 = 限定整字段相等。双引号保留短语，减号排除。link: 搜索内部链接目标，metadata: 搜索属性。is:broken 包含锚点异常和歧义，is:orphan 表示没有邻接点，is:duplicate 检查重名。常用查询保存文本和阈值。

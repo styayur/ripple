@@ -51,17 +51,34 @@ export function analyzeGraph(graph: GraphData): GraphAnalysis {
     group.push(id);
     groups.set(key, group);
   }
-  let ranks = new Map(ids.map((id) => [id, 1 / Math.max(1, ids.length)]));
+  // Keep the same sorted iteration order and all twelve passes without allocating a map per pass.
+  const count = ids.length,
+    divisor = Math.max(1, count);
+  const index = new Map(ids.map((id, i) => [id, i]));
+  const offsets = new Uint32Array(count + 1);
+  ids.forEach((id, i) => {
+    offsets[i + 1] = offsets[i]! + adjacency.get(id)!.size;
+  });
+  const neighbors = new Uint32Array(offsets[count]!);
+  let cursor = 0;
+  for (const id of ids)
+    for (const neighbor of adjacency.get(id)!) neighbors[cursor++] = index.get(neighbor)!;
+  let ranks = new Float64Array(count).fill(1 / divisor),
+    next = new Float64Array(count);
   for (let pass = 0; pass < 12; pass++) {
     let dangling = 0;
-    for (const id of ids) if (!adjacency.get(id)!.size) dangling += ranks.get(id)!;
-    const next = new Map(ids.map((id) => [id, (0.15 + 0.85 * dangling) / Math.max(1, ids.length)]));
-    for (const id of ids) {
-      const neighbors = adjacency.get(id)!;
-      const share = (0.85 * ranks.get(id)!) / Math.max(1, neighbors.size);
-      for (const neighbor of neighbors) next.set(neighbor, next.get(neighbor)! + share);
+    for (let i = 0; i < count; i++) if (offsets[i] === offsets[i + 1]) dangling += ranks[i]!;
+    next.fill((0.15 + 0.85 * dangling) / divisor);
+    for (let i = 0; i < count; i++) {
+      const start = offsets[i]!,
+        end = offsets[i + 1]!;
+      const share = (0.85 * ranks[i]!) / Math.max(1, end - start);
+      for (let j = start; j < end; j++) {
+        const n = neighbors[j]!;
+        next[n] = next[n]! + share;
+      }
     }
-    ranks = next;
+    [ranks, next] = [next, ranks];
   }
   return {
     adjacency,
@@ -70,7 +87,7 @@ export function analyzeGraph(graph: GraphData): GraphAnalysis {
     bridges: graph.edges.filter(
       (edge) => communities.get(edge.source) !== communities.get(edge.target),
     ),
-    importance: ranks,
+    importance: new Map(ids.map((id, i) => [id, ranks[i]!])),
   };
 }
 export function hashId(id: string): number {

@@ -6,13 +6,22 @@ export interface GraphNode {
   readonly tags: readonly string[];
   readonly metadata: readonly string[];
   readonly content: string;
+  readonly links?: readonly string[];
+  readonly broken?: boolean;
   readonly x?: number;
   readonly y?: number;
 }
 
+export interface Inference {
+  readonly type: 'tag' | 'metadata' | 'similarity';
+  readonly confidence: number;
+  readonly value: string;
+  readonly explanation: string;
+}
 export interface GraphEdge {
+  readonly inference?: Inference;
   readonly id?: string;
-  readonly formats?: readonly ('markdown' | 'wiki')[];
+  readonly formats?: readonly ('markdown' | 'wiki' | 'html')[];
   readonly source: string;
   readonly target: string;
   readonly kind?: 'link';
@@ -65,6 +74,8 @@ export function normalizeGraph(raw: unknown): { graph: GraphData; warnings: stri
       aliases: strings(value.aliases),
       tags: strings(value.tags),
       metadata: strings(value.metadata),
+      ...(Array.isArray(value.links) ? { links: strings(value.links) } : {}),
+      ...(typeof value.broken === 'boolean' ? { broken: value.broken } : {}),
       content: typeof value.content === 'string' ? value.content : '',
       ...(typeof value.x === 'number' && Number.isFinite(value.x) ? { x: value.x } : {}),
       ...(typeof value.y === 'number' && Number.isFinite(value.y) ? { y: value.y } : {}),

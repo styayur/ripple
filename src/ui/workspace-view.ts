@@ -225,19 +225,21 @@ export class RippleWorkspaceView extends ItemView {
       controller.mode === 'galaxy'
         ? 'True 3D: drag to orbit · right drag to pan · wheel to zoom. Up to 100,000 links; 5,000 above 10,000 visible nodes.'
         : controller.mode === 'dense'
-          ? 'Dense: batched points and grid layout. Edges hidden below 0.3×, up to 30,000 edges and 120 labels. All nodes remain candidates.'
+          ? 'Dense: compact points and grid layout. Edges hidden below 0.3×, up to 30,000 edges and 120 labels. All nodes remain candidates.'
           : controller.mode === 'cluster'
-            ? 'Communities: deterministic label propagation. Up to 200 hulls; dashed lines cross communities. Drag to pan, wheel to zoom.'
+            ? 'Communities: deterministic label propagation. Up to 200 hulls; highlighted lines cross communities. Drag to pan, wheel to zoom.'
             : 'Frontier: force layout runs in a worker. Drag a node to pin it; drag background to pan. Ctrl-click selects without opening.',
     );
     const selected = [...controller.selected][0];
     const oldNode = this.nodeList.value;
     this.nodeList.empty();
     this.nodeList.createEl('option', { text: 'Choose a node (first 200 visible)', value: '' });
-    for (const node of controller.snapshot.nodes
-      .filter((node) => controller.visible.ids.has(node.id))
-      .slice(0, 200))
+    let shown = 0;
+    for (const node of controller.snapshot.nodes) {
+      if (!controller.visible.ids.has(node.id)) continue;
       this.nodeList.createEl('option', { value: node.id, text: node.title });
+      if (++shown === 200) break;
+    }
     this.nodeList.value = selected && controller.visible.ids.has(selected) ? selected : oldNode;
     this.inspector.empty();
     if (!selected) {

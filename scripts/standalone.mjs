@@ -125,6 +125,10 @@ const web = {
   }),
 };
 for (const icon of icons) web[icon.src] = await readFile('assets/' + icon.src);
+for (const name of ['document', 'node', 'relation', 'query-result', 'error']) {
+  const path = 'schemas/v1/' + name + '.json';
+  web[path] = await readFile(path);
+}
 const shell = Object.keys(web).sort();
 const key = createHash('sha256');
 for (const name of shell) key.update(web[name]);
@@ -145,6 +149,7 @@ for (const [target, files] of [
   const archive = {};
   for (const file of Object.keys(files).sort()) {
     archive[file] = files[file];
+    if (file.startsWith('schemas/v1/')) await mkdir(dir + '/schemas/v1', { recursive: true });
     await writeFile(dir + '/' + file, files[file]);
   }
   await writeFile(
