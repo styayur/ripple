@@ -3,6 +3,7 @@ import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { zipSync } from 'fflate';
 import { createHash } from 'node:crypto';
+import { coreArchive } from './core-sdk.mjs';
 
 const parsers = [
   'markdown-it',
@@ -157,4 +158,5 @@ for (const [target, files] of [
     zipSync(archive, { level: 6, mtime: new Date(2000, 0, 1) }),
   );
 }
-console.log('Web and Chrome MV3 ready', version, commit);
+await coreArchive(version, parsers, notices.slice(0, parsers.length));
+console.log('Web, Chrome MV3 and Core ready', version, commit);

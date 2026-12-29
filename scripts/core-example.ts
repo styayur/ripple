@@ -1,8 +1,16 @@
-import { buildCatalog, checkCatalog, mergeFiles, transact } from '../src/documents/catalog';
-import { hybrid } from '../src/documents/relations';
-import { documents, graphJSON, queryResults, diagnostic } from '../src/documents/exchange';
-import { LocalVectors } from '../src/core/semantic';
-import { fresh } from '../src/workspace/portable';
+import {
+  buildCatalog,
+  checkCatalog,
+  mergeFiles,
+  transact,
+  hybrid,
+  documents,
+  graphJSON,
+  queryResults,
+  diagnostic,
+  LocalVectors,
+  fresh,
+} from '../src/index';
 
 const sources = mergeFiles(
   [],
