@@ -23,7 +23,7 @@ export class Overview {
     this.image = this.layer.createImageData(this.width, this.height);
     this.pixels = new Uint32Array(this.image.data.buffer);
   }
-  paint(x: number, y: number, r: number, style: string, square: boolean) {
+  private color(style: string) {
     let ink = this.palette.get(style);
     if (ink === undefined) {
       this.sample.fillStyle = style;
@@ -31,6 +31,31 @@ export class Overview {
       ink = new Uint32Array(this.sample.getImageData(0, 0, 1, 1).data.buffer)[0]!;
       this.palette.set(style, ink);
     }
+    return ink;
+  }
+  // The low-zoom Dense layer is a batch of identical squares. Retain
+  // subpixel coordinates separately for picking until the next frame.
+  squares(xy: Float64Array, style: string) {
+    const radius = Math.max(1, Math.round(this.scale * 2));
+    const ink = this.color(style);
+    let drawn = 0;
+    for (let i = 0; i < xy.length; i += 2) {
+      if (Number.isNaN(xy[i])) continue;
+      drawn++;
+      const cx = Math.round(xy[i]! * this.scale),
+        cy = Math.round(xy[i + 1]! * this.scale);
+      const left = Math.max(0, cx - radius),
+        right = Math.min(this.width, cx + radius);
+      const bottom = Math.min(this.height, cy + radius);
+      for (let row = Math.max(0, cy - radius); row < bottom; row++) {
+        const offset = row * this.width;
+        for (let x = left; x < right; x++) this.pixels[offset + x] = ink;
+      }
+    }
+    return drawn;
+  }
+  paint(x: number, y: number, r: number, style: string, square: boolean) {
+    const ink = this.color(style);
     const radius = Math.max(1, Math.round(this.scale * r)),
       cx = Math.round(x * this.scale),
       cy = Math.round(y * this.scale);

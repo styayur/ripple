@@ -136,6 +136,40 @@ with sync_playwright() as p:
               document.querySelectorAll('canvas').length === 1 &&
               surface.getContext('2d').getContextAttributes().willReadFrequently === expected;
         }""", count != 999)
+    growth.evaluate("()=>rippleFixture.controller.select(null)")
+    growth.evaluate("n=>rippleFixture.loadSynthetic(n)", 10000)
+    # Force the general paint path with one explicit, identical color. The
+    # uniform fast path must preserve all pixels, including clipped squares.
+    assert growth.evaluate("""async ()=>{
+        const c = rippleFixture.controller, view = c.views.get("dense");
+        const surface = document.querySelector("canvas"), ctx = surface.getContext("2d");
+        const id = c.snapshot.nodes[5000].id, position = view.positions.get(id);
+        const ink = getComputedStyle(surface).getPropertyValue("--interactive-accent").trim();
+        const frame = async ()=>{
+            ctx.save();ctx.resetTransform();ctx.clearRect(0,0,surface.width,surface.height);ctx.restore();
+            c.setMode("dense");
+            await new Promise(requestAnimationFrame);
+            return ctx.getImageData(0,0,surface.width,surface.height).data;
+        };
+        Object.assign(view.camera, {zoom:0.24,x:position.x,y:position.y});
+        c.colors.set(id,ink);
+        const reference = await frame();
+        c.colors.clear();
+        const actual = await frame();
+        return +surface.dataset.visibleCount===10000 && +surface.dataset.drawnNodes>0 &&
+          +surface.dataset.drawnEdges===0 && actual.every((v,i)=>v===reference[i]);
+    }""")
+    point = growth.evaluate("""()=>{
+        const c=rippleFixture.controller, canvas=document.querySelector("canvas");
+        const box=canvas.getBoundingClientRect();
+        return {x:Math.round(box.x+box.width/2), y:Math.round(box.y+box.height/2), id:c.snapshot.nodes[5000].id};
+    }""")
+    session = growth.context.new_cdp_session(growth)
+    for event in ("mousePressed","mouseReleased"):
+        session.send("Input.dispatchMouseEvent", dict(type=event,x=point["x"],y=point["y"],button="left",clickCount=1))
+    assert growth.evaluate("()=>[...rippleFixture.controller.selected]") == [point["id"]]
+    assert not errors, errors
+    checks.append("Dense overview matches the general layer pixel for pixel and picks the projected node")
     growth.evaluate("rippleFixture.shutdown()")
     expect(growth.locator("canvas")).to_have_count(0)
     growth.close()
