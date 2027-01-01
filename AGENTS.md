@@ -10,7 +10,7 @@ This is a public repository in the `styayur` portfolio. Read `README.md`, releas
 
 - Primary language: `TypeScript`.
 - Preserve documented public interfaces, configuration formats, data compatibility and release identities unless the PR explicitly migrates them.
-- Use repository documents as the authority: `README.md`, `CONTRIBUTING.md` when present, and `.github/SECURITY.md`.
+- Use repository documents as the authority: `README.md`, `CONTRIBUTING.md` when present, and `SECURITY.md`.
 - Architecture references: `docs/ARCHITECTURE.md`.
 
 ## Security and Data Boundaries

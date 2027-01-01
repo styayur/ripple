@@ -1,6 +1,6 @@
 # Community preparation
 
-For 0.3.0 the numeric tag and three compatibility assets remain. Real Obsidian host compatibility is **NOT TESTED**. No directory or store submission is part of this release. See [installation](OBSIDIAN.md). The assessment below belongs to 0.2.
+For 0.4.1, see [installation and test scope](OBSIDIAN.md). This version ships three compatibility files. Testing in the Obsidian application was outside the scope of that release. The 0.3.0 release also shipped the three files without a real host test. Neither release was submitted to a directory or store.
 
 ## 0.2
 

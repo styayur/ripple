@@ -6,4 +6,4 @@ Download main.js, manifest.json and styles.css from the [numeric 0.4.1 release](
 
 Obsidian continues to resolve vault links and supply metadata. The optional local body cache is bounded. No other community plugin is required. To analyze the same Markdown independently, explicitly import a copy into the workbench. Web does not read host settings. No community directory listing or mobile compatibility is claimed.
 
-**真实 Obsidian 客户端 0.4.1 兼容性为 OUT_OF_SCOPE。** 保留插件 ID、命令、视图和原有工作区序列化方式。安装时将上述三个文件放入库配置目录下的 `plugins/ripple-graph-filter/`，重新加载并启用插件。若要迁移至独立工作台，请主动导入 Markdown 副本。不会自动读取库或迁移宿主私有配置。
+**Ripple 0.4.1 未在真实的 Obsidian 客户端中验收。** 兼容包面向 Obsidian 桌面版 1.14.5 及以上版本。0.2.0 的宿主测试仅适用于当时的构建。 保留插件 ID、命令、视图和原有工作区序列化方式。安装时将上述三个文件放入库配置目录下的 `plugins/ripple-graph-filter/`，重新加载并启用插件。若要迁移至独立工作台，请主动导入 Markdown 副本。不会自动读取库或迁移宿主私有配置。
