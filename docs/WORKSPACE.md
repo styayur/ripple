@@ -1,6 +1,6 @@
 # Workspace portability
 
-Backups use UTF-8 JSON. The file contains private Markdown and paths. Protect it like the original collection.
+Backups use UTF-8 JSON. A backup includes paths and the stored text of all sources, even excluded documents. HTML imports retain the source markup, including text that the reader hides. PDF imports retain only extracted text. Keep the original files separately and protect the backup like the source collection.
 
 | Field                            | Meaning                                                                                                         |
 | -------------------------------- | --------------------------------------------------------------------------------------------------------------- |
@@ -35,4 +35,4 @@ If a v2 or v3 backup has invalid view state, the recovery prompt offers a fresh 
 
 ## 备份与恢复
 
-点击工作区名称备份或恢复。备份包含完整原文和路径，恢复为新的工作区。排除路径仍保留原文，删除文档或工作区才会移除相应本地副本。清理站点数据将丢失工作区，请另存备份。迁移浏览器或扩展时使用 JSON 备份。图谱 JSON 和节点、边 CSV 仅供分析。原文 JSON 或 CSV 可恢复所含文档。版本 3 兼容 0.3.0 的版本 2 备份，保留文档标识和视图。目录句柄不随备份转移，需重新选择并主动打开焦点检查。若视图损坏，可将有效原文恢复到新工作区。0.4.1 将本地数据库升级到第 3 版，JSON 备份格式仍为第 3 版。旧的原文数组可直接读取。重新写入至少 1,000 篇文档时，按每批最多 512 篇存储，所有受影响的批次与工作区版本在同一事务提交。升级前导出备份并关闭旧标签页和侧边栏，旧程序不能打开升级后的数据库。第 2 或第 3 版备份的视图损坏时，须整组原文通过校验并经确认才可恢复到新工作区，保留文档标识、路径和正文，舍弃旧设置及目录绑定。原文或 JSON 损坏请使用独立备份。PDF 仅保留提取文本。
+点击工作区名称备份或恢复。备份包括所有来源的路径和工作台保存的文本。HTML 仍含源代码，包括阅读器未显示的部分。PDF 仅保留提取的文本，请另存原件。恢复会新建工作区。排除路径仍保留原文，删除文档或工作区才会移除相应本地副本。清理站点数据将丢失工作区，请另存备份。迁移浏览器或扩展时使用 JSON 备份。图谱 JSON 和节点、边 CSV 仅供分析。原文 JSON 或 CSV 可恢复所含文档。版本 3 兼容 0.3.0 的版本 2 备份，保留文档标识和视图。目录句柄不随备份转移，需重新选择并主动打开焦点检查。若视图损坏，可将有效原文恢复到新工作区。0.4.1 将本地数据库升级到第 3 版，JSON 备份格式仍为第 3 版。旧的原文数组可直接读取。重新写入至少 1,000 篇文档时，按每批最多 512 篇存储，所有受影响的批次与工作区版本在同一事务提交。升级前导出备份并关闭旧标签页和侧边栏，旧程序不能打开升级后的数据库。第 2 或第 3 版备份的视图损坏时，须整组原文通过校验并经确认才可恢复到新工作区，保留文档标识、路径和正文，舍弃旧设置及目录绑定。原文或 JSON 损坏请使用独立备份。PDF 仅保留提取文本。

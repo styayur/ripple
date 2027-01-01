@@ -8,9 +8,10 @@ threshold comparison is inclusive. At 0%, zero-score nodes remain eligible.
 
 ## Query grammar
 
-At most 512 characters and 32 whitespace-separated terms. Double quotes group
+At most 512 UTF-16 code units and 32 whitespace-separated terms. Double quotes group
 phrases (also after `field:`). A leading `-` excludes. Supported fields:
-`text` (default), `title`, `alias`, `tag`, `path`, `content`. No regular
+`text` (default), `title`, `alias`, `tag`, `path`, `content`, `link`, `metadata` and
+`is`. See [required terms and predicates](#continuity-query-additions). No regular
 expressions, backslash escape syntax, OR, parentheses or query evaluation.
 Unknown fields, unclosed quotes, and empty values are errors; the previous
 successful result remains visible. Text is NFKC-normalized, lowercased and
@@ -30,13 +31,14 @@ removed; query tags should be written `tag:water`.
 | Title                                |   1.00 |
 | Alias                                |   0.95 |
 | Tag                                  |   0.90 |
-| Vault-relative path                  |   0.55 |
+| Raw internal reference target        |   0.85 |
+| Collection-relative path             |   0.55 |
 | Primitive frontmatter key/value text |   0.45 |
 | Body text (opt-in and bounded)       |   0.35 |
 
 `L` is the arithmetic mean of the best match per positive term. Fields restrict
 where a term can match. Missing metadata contributes zero. This is ranked
-matching, not mandatory AND matching. Exclusion matches use the same matching
+matching for unprefixed terms. Required terms and predicates must match. Exclusion matches use the same matching
 rule, and any positive match on an excluded term removes the node at every
 threshold. Negatively excluded nodes can remain topology intermediates, but
 never become visible or act as strong-match seeds.
@@ -54,12 +56,14 @@ nodes have D = 0. These topology terms provide modest context, not meaning.
 
 ## Final score
 
-If a node matches an exclusion, it is always ineligible. If every positive term
-is a complete title or alias equality (respecting its field restriction), score
+A matching exclusion or a missing required term hides the node even at 0%.
+An empty query restores the original view. With only exclusions, each remaining
+candidate scores 1.
 
-1. Otherwise `S = min(0.999999, 0.85L + 0.10P + 0.05D)`. Only the exact-match
-   override reaches 100%. Empty queries restore original visibility at every
-   threshold. Negative-only queries assign 1 to every non-excluded candidate.
+For other queries, a candidate scores 1 if **each** positive term either
+satisfies a requirement or matches the entire title or alias in an eligible
+field. For example, `+tag:coast` can reach 100% even when the title is unrelated.
+Otherwise the score is `S = min(0.999999, 0.85L + 0.10P + 0.05D)`.
 
 Example: an isolated exact title match has score 1. An isolated whole-body
 match has L = 0.35, P = 0, D = 0, so S = 0.2975. A node with no lexical match
@@ -75,6 +79,6 @@ creates a new engine so cached topology cannot leak between snapshots.
 
 ## Continuity query additions
 
-A leading + makes a term mandatory. Use = before a value for whole-field equality after normalization. A required match contributes one, and an unmet requirement excludes the document even at threshold zero. Quotes keep a phrase together. Unprefixed terms retain soft averaging and exclusions retain priority. The link field scores raw internal reference targets at 0.85. Use metadata for property text. The required is:broken predicate includes anchor warnings and ambiguity. is:orphan checks undirected degree and is:duplicate checks a shared normalized title or filename stem. Relevance sorts descending, then by path. Stored searches keep the text and threshold. The standalone provider API has no effect on these scores.
+A leading + makes a term mandatory. An equals sign at the start of a value makes the term mandatory and requires equality after normalization. For example, `tag:=coast` accepts the complete tag `coast`, while `+tag:coa` also accepts `coastal`. A required match contributes one, and an unmet requirement excludes the document even at threshold zero. Quotes keep a phrase together. Unprefixed terms retain soft averaging and exclusions retain priority. The link field scores raw internal reference targets at 0.85. Use metadata for property text. The required is:broken predicate includes anchor warnings and ambiguity. is:orphan checks undirected degree and is:duplicate checks a shared normalized title or filename stem. Relevance sorts descending, then by path. Stored searches keep the text and threshold. The standalone provider API has no effect on these scores.
 
-用 + 指定必选条件，用 = 限定整字段相等。双引号保留短语，减号排除。link: 搜索内部链接目标，metadata: 搜索属性。is:broken 包含锚点异常和歧义，is:orphan 表示没有邻接点，is:duplicate 检查重名。常用查询保存文本和阈值。
+用 + 指定必选条件，值前加 `=` 时，必须匹配完整字段。例如 `tag:=coast` 只匹配完整标签 `coast`，而 `+tag:coa` 也匹配 `coastal`。只有必选条件时，符合条件且未被排除的文档得满分。双引号保留短语，减号排除。link: 搜索内部链接目标，metadata: 搜索属性。is:broken 包含锚点异常和歧义，is:orphan 表示没有邻接点，is:duplicate 检查重名。常用查询保存文本和阈值。

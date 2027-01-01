@@ -4,15 +4,20 @@ Ripple's original source is MPL-2.0, copyright 2026 styayur. Third-party code
 retains the licenses and copyrights below. MPL-2.0 does not relicense those
 libraries. No source from the four reference Obsidian plugins was copied.
 
+The versions below describe a build from this checkout. For a published
+release, consult the lockfile at its tag. For example,
+[0.4.1](https://github.com/styayur/ripple/blob/0.4.1/package-lock.json)
+uses Three.js 0.187.0.
+
 ## Bundled runtime source
 
 | Distribution | Fixed version | Source / files                                                                                                                                  | License and copyright                     | Changes in Ripple                                           |
 | ------------ | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- | ----------------------------------------------------------- |
-| three        | 0.187.0       | https://github.com/mrdoob/three.js ; build/three.module.js, build/three.core.js, examples/jsm/controls/OrbitControls.js and its Controls import | MIT; Copyright 2010–2026 three.js authors | Imported API; bundled/minified without source modifications |
-| d3-force     | 3.0.1         | https://github.com/d3/d3-force ; src modules listed in build evidence                                                                           | ISC; Copyright 2010–2021 Mike Bostock     | Used by the embedded layout worker; no source modifications |
-| d3-dispatch  | 3.0.2         | https://github.com/d3/d3-dispatch ; src modules                                                                                                 | ISC; Copyright 2010–2021 Mike Bostock     | Transitive d3-force library, bundled in worker              |
-| d3-quadtree  | 3.0.2         | https://github.com/d3/d3-quadtree ; src modules                                                                                                 | ISC; Copyright 2010–2021 Mike Bostock     | Transitive d3-force library, bundled in worker              |
-| d3-timer     | 3.0.2         | https://github.com/d3/d3-timer ; src modules                                                                                                    | ISC; Copyright 2010–2021 Mike Bostock     | Transitive d3-force library, bundled in worker              |
+| three        | 0.188.0       | https://github.com/mrdoob/three.js ; build/three.module.js, build/three.core.js, examples/jsm/controls/OrbitControls.js and its Controls import | MIT; Copyright 2010–2026 three.js authors | Imported API; bundled/minified without source modifications |
+| d3-force     | 3.0.1         | https://github.com/d3/d3-force ; dist/d3-force.mjs                                                                                              | ISC; Copyright 2010–2026 Mike Bostock     | Used by the embedded layout worker; no source modifications |
+| d3-dispatch  | 3.0.2         | https://github.com/d3/d3-dispatch ; dist/d3-dispatch.mjs                                                                                        | ISC; Copyright 2010–2026 Mike Bostock     | Transitive d3-force library, bundled in worker              |
+| d3-quadtree  | 3.0.2         | https://github.com/d3/d3-quadtree ; dist/d3-quadtree.mjs                                                                                        | ISC; Copyright 2010–2026 Mike Bostock     | Transitive d3-force library, bundled in worker              |
+| d3-timer     | 3.0.2         | https://github.com/d3/d3-timer ; dist/d3-timer.mjs                                                                                              | ISC; Copyright 2010–2026 Mike Bostock     | Transitive d3-force library, bundled in worker              |
 
 Exact npm versions, registry source URLs and tarball integrity values are
 locked in package-lock.json. Full original LICENSE texts for **all five**
@@ -50,9 +55,9 @@ The reproducible engine audit records LICENSE/build/source-file hashes and
 upstream dependency declarations; it does not falsely certify all upstream
 transitive packages or import their dependencies into Ripple.
 
-## Additional Web and Chrome inputs
+## Additional Web, Chrome and Core inputs
 
-The browser archives include MPL-2.0 in LICENSE.txt and full dependency license texts in NOTICE.txt. The build records all inputs in reports/standalone-inputs.json. The Markdown worker uses markdown-it 15.2.2 (MIT) and yaml 2.9.1 (ISC). Their reviewed runtime dependencies include entities 8.1.0 (BSD-2-Clause), linkify-it 6.1.3, mdurl 2.1.0, punycode.js 2.3.1 and uc.micro 3.0.0 (MIT). The argparse 3.0.5 command-line dependency is PSF-2.0, verified only for that version and excluded from browser bundles. fflate 0.8.4 (MIT) runs in packaging and tests. Browser extraction uses bounded native decompression. All packages are locked by integrity. The runtime licenses appear verbatim in the archives.
+The Web, Chrome and Core archives include MPL-2.0 in LICENSE.txt and dependency license texts in NOTICE.txt. Core bundles the seven Markdown and YAML parser packages. Web and Chrome also include the five rendering and layout packages listed above. The build records all inputs in reports/standalone-inputs.json. The Markdown worker uses markdown-it 15.2.2 (MIT) and yaml 2.9.1 (ISC). Their reviewed runtime dependencies include entities 8.1.0 (BSD-2-Clause), linkify-it 6.1.3, mdurl 2.1.0, punycode.js 2.3.1 and uc.micro 3.0.0 (MIT). The argparse 3.0.5 command-line dependency is PSF-2.0, verified only for that version and excluded from browser bundles. fflate 0.8.4 (MIT) runs in packaging and tests. Browser extraction uses bounded native decompression. All packages are locked by integrity. The runtime licenses appear verbatim in the archives.
 
 ## Direct development dependencies
 
@@ -62,11 +67,11 @@ The browser archives include MPL-2.0 in LICENSE.txt and full dependency license 
 | typescript            | 6.0.3   | Apache-2.0; https://github.com/microsoft/TypeScript         |
 | esbuild               | 0.28.2  | MIT; https://github.com/evanw/esbuild                       |
 | eslint                | 10.17.0 | MIT; https://github.com/eslint/eslint                       |
-| typescript-eslint     | 8.75.0  | MIT; https://github.com/typescript-eslint/typescript-eslint |
-| prettier              | 3.10.2  | MIT; https://github.com/prettier/prettier                   |
-| tsx                   | 4.23.15 | MIT; https://github.com/privatenumber/tsx                   |
+| typescript-eslint     | 8.79.0  | MIT; https://github.com/typescript-eslint/typescript-eslint |
+| prettier              | 3.10.3  | MIT; https://github.com/prettier/prettier                   |
+| tsx                   | 4.23.16 | MIT; https://github.com/privatenumber/tsx                   |
 | @types/node           | 26.6.12 | MIT; https://github.com/DefinitelyTyped/DefinitelyTyped     |
-| @types/three          | 0.187.0 | MIT; https://github.com/DefinitelyTyped/DefinitelyTyped     |
+| @types/three          | 0.188.0 | MIT; https://github.com/DefinitelyTyped/DefinitelyTyped     |
 | @types/d3-force       | 3.0.10  | MIT; https://github.com/DefinitelyTyped/DefinitelyTyped     |
 | spdx-expression-parse | 5.0.0   | MIT; https://github.com/jslicense/spdx-expression-parse.js  |
 
@@ -78,9 +83,12 @@ binary are not distributed in plugin assets. Obsidian is an external host.
 
 ## Auditing evidence and package exceptions
 
-The locked dependency tree is checked by SPDX expression, version, integrity,
-source URL and installed package LICENSE/notice/declaration hashes. Reports
-distinguish installed packages from optional binaries for other platforms.
+The license audit checks the locked SPDX expressions and requires versions
+and integrity fields. For installed packages it compares versions and license
+declarations with the lockfile. It records source URLs and computes hashes
+of license files, notices or declarations in `reports/licenses.json`.
+The report distinguishes installed packages from optional binaries for
+other platforms.
 CI checks the installed binary on each Windows/Linux runner. License reports
 are inventories, not legal opinions or a claim about unredistributed upstream
 trees. Changes require review; unrecognized licenses fail the gate.
@@ -103,6 +111,7 @@ Some development packages publish their evidence outside a file named LICENSE:
 - spdx-license-ids 3.0.24 explicitly links CC0-1.0 in README:
   https://github.com/jslicense/spdx-license-ids .
 
-Reviewed tree licenses are MIT, ISC, Apache-2.0, BSD-2-Clause, BSD-3-Clause,
-BlueOak-1.0.0, CC-BY-3.0 and CC0-1.0. No GPL/AGPL code is accepted by the gate.
+The general allowlist covers MIT, ISC, Apache-2.0, BSD-2-Clause, BSD-3-Clause,
+BlueOak-1.0.0, CC-BY-3.0 and CC0-1.0. The PSF-2.0 exception applies only to
+`node_modules/argparse` at 3.0.5. GPL and AGPL are absent from the allowlist. An OR expression can pass if another option is allowed.
 Known vulnerabilities are checked separately using npm audit at release time.

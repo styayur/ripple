@@ -1,7 +1,7 @@
 # Unified workspace engine audit (2026-10-26)
 
-The four reference repositories were fetched again before implementation. Their
-remote default heads still match these pinned commits. LICENSE, package/lock
+The four reference repositories were fetched again before implementation. At the time
+of this audit, their default branches matched the commits below. LICENSE, package/lock
 files, build scripts and the implementation files below were inspected. No
 source from these four plugins is copied into the 0.2 engine. They are references,
 not required installed plugins. Ripple remains MPL-2.0.
@@ -74,9 +74,10 @@ downloaded runtime chunk.
 ## Cost and provenance boundaries
 
 No four-plugin lifecycle, settings, metadata index, telemetry, server, layout
-file reader or renderer is imported. Actual third-party bundled source is only
-the locked npm Three.js/OrbitControls and d3-force dependency tree. Its own
-licenses, copyrights and exact files are inventoried separately. Development
+file reader or renderer is imported. The 0.2 Obsidian plugin bundled Three.js,
+OrbitControls and the d3-force dependency tree. The [0.2 inventory](evidence/bundled-sources-v0.2.json)
+lists the source files. For later Web, Chrome and Core builds, see the
+[third-party notices](../THIRD_PARTY_NOTICES.md). Development
 type packages/build tools are not plugin runtime code. The audit scripts inspect
 lockfile license declarations at these commits and record exceptions/missing
 metadata instead of claiming a complete upstream transitive legal audit. The

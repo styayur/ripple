@@ -1,12 +1,12 @@
 # Markdown compatibility
 
-Import UTF-8 .md, .markdown or .mdown documents, a folder tree or a ZIP. A multi-file selection provides basenames. Folder selection includes its root. ZIP paths start at the archive root. Paths are NFC-normalized, relative, slash-separated and case-sensitive for identity. Absolute, drive, backslash, control, empty and traversal segments fail. Up to 64 components and 1,024 characters per path.
+Import UTF-8 .md, .markdown or .mdown documents, a folder tree or a ZIP. A multi-file selection provides basenames. Folder selection includes its root. ZIP paths start at the archive root. Paths are NFC-normalized, relative, slash-separated and case-sensitive for identity. Ripple rejects absolute paths, colons, backslashes, control characters, empty segments, `.` and `..`. The normalized path can have up to 64 components and 1,024 UTF-16 code units.
 
 - The parser uses markdown-it's CommonMark preset with GFM tables and strikethrough. It handles reference links, inline links and WikiLinks such as `[[Note#Heading|caption]]`. It skips fenced and inline code. Task boxes remain text. Full GFM conformance is outside this release.
 - Initial delimited YAML uses the core schema. Duplicate keys, malformed mappings, aliases and unknown tags are rejected. Primitive properties and primitive arrays feed the metadata field. Display titles use YAML title, first heading or path stem. Tags come from YAML and inline hashtags. The outline keeps heading level, text and a normalized anchor.
 - Relative targets resolve from the source directory. Leading slash targets start at the collection root. A bare WikiLink tries a same-directory path, then a root path or unique normalized stem, title or alias. Explicit paths disambiguate. Encoded UTF-8 components are decoded. Missing or ambiguous targets produce diagnostics. A missing anchor on a known target keeps the document link and records an anchor warning.
 - Each ordered pair has at most one edge. Repetition increases weight. Mixed links retain their contributing syntaxes. Self links can navigate headings. External URLs and images are inert. The reader constructs allowlisted elements and text. **Source** shows the imported Markdown.
-- Body scoring is off initially. When enabled it indexes up to 32,768 characters per document and 8 million in total. The reader and backups retain the original text.
+- Body scoring is off initially. When enabled it indexes up to 32,768 characters per document and 8 million in total. For Markdown files the reader and backups retain the full text even when the scoring index is truncated.
 
 ## Additional document adapters in 0.4
 
