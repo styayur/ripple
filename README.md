@@ -8,10 +8,10 @@ Ripple is a local-first knowledge browser. Turn a folder of documents into an in
 
 ## Start exploring
 
-1. Open the [workbench](https://styayur.github.io/ripple/) and choose **Explore sample**. To use your own collection, start a new workspace and drop documents or a ZIP. Use **Import → Local folders** to bind a read-only source.
-2. Search for `tag:coast` in the sample. Raise **Relevance** to narrow the graph. Try +tag:coast +title:"Tidal pools". Use **Saved searches** for favorites, broken links or duplicate names. Press Enter to locate a result. Inspect the score and choose **Read** for the text.
+1. Open the [workbench](https://styayur.github.io/ripple/) and choose **Explore sample**. To use your own collection, start a new workspace and drop documents or a ZIP. Use **Import → Local folders** to connect a read-only source. Disconnecting a folder keeps imported copies. To remove them, delete the documents or the workspace.
+2. Search for `tag:coast` in the sample. Raise **Relevance** to narrow the graph. Try `+tag:coast +title:"Tidal pools"`. Use **Saved searches** for favorites, broken links or duplicate names. Press Enter to locate a result. Inspect the score and choose **Read** for the text.
 3. Ctrl-click two documents and choose **Shortest path**. Drag a Frontier node to pin it. Switch modes without losing the selection.
-4. Open the workspace menu beside Ripple to rename, switch, back up or delete. The same browser profile restores your last workspace. **Ctrl K** opens commands.
+4. Open the workspace menu beside Ripple to rename, switch, back up or delete. The same browser profile restores your last workspace. **Ctrl+K** opens commands.
 
 ## Install the Chrome extension
 
