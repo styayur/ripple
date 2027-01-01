@@ -1,0 +1,61 @@
+name: Published page check
+on:
+  push:
+    branches: [verify/page-info-199f8704d]
+permissions: {}
+jobs:
+  browser:
+    if: github.repository_id == '1433866493' && github.actor_id == '324560549' && github.event.created
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    steps:
+      - run: |
+          pip install playwright==1.56.0
+          python -m playwright install --with-deps chromium
+          python - <<'PYCODE'
+          from playwright.sync_api import sync_playwright,expect
+          import hashlib
+          url='https://styayur.github.io/ripple/'
+          sha='199f8704dd5229bb5f915cf6a367e3dfad4295a1'
+          with sync_playwright() as pw:
+           b=pw.chromium.launch()
+           for width in [1280]:
+            p=b.new_page(viewport=dict(width=width,height=840),locale='en-US')
+            r=p.goto(url)
+            assert r.ok
+            meta=p.request.get(url+'build.json')
+            assert meta.ok and meta.json()['commit']==sha
+            expect(p.locator('#save-state')).to_have_text("Local only")
+            click=lambda name:p.get_by_role("button",name=name,exact=True).first.click()
+            click('Explore sample')
+            p.locator('canvas[data-visible-count="32"]').wait_for(timeout=40000)
+            expect(p.locator('.file')).to_have_count(32)
+            p.locator('#query').fill('+tag:coast +title:"Tidal pools"')
+            expect(p.locator('.file')).to_have_count(1)
+            expect(p.locator('.file').first).to_contain_text('Tidal pools')
+            p.locator('#query').fill('')
+            expect(p.locator('.file')).to_have_count(32)
+            click('Reef ecology')
+            click('Pin')
+            expect(p.get_by_role('button',name='Unpin',exact=True)).to_be_visible()
+            p.keyboard.press('Control+s')
+            expect(p.locator('#save-state')).to_have_text('Saved locally')
+            click('Ocean atlas')
+            with p.expect_download() as grab: click('Back up workspace')
+            import json
+            backup=json.loads(grab.value.path().read_bytes())
+            assert backup['version']==3 and len(backup['sources'])==32
+            p.evaluate('navigator.serviceWorker.ready.then(()=>true)')
+            p.context.set_offline(True)
+            p.reload()
+            p.locator('canvas[data-visible-count="32"]').wait_for(timeout=40000)
+            click('Reef ecology')
+            expect(p.get_by_role('button',name='Unpin',exact=True)).to_be_visible()
+            p.set_viewport_size({'width':390,'height':844})
+            p.wait_for_timeout(350)
+            assert p.evaluate('document.documentElement.scrollWidth<=innerWidth')
+            assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+            print(width,sha,'PASS')
+            p.close()
+           b.close()
+          PYCODE
